@@ -63,7 +63,7 @@ jobs:
       - name: Run native unit tests
         shell: pwsh
         run: |
-          & $env:VSTEST UnitTests\x64\Debug\UnitTests.dll
+          & $env:VSTEST x64\Debug\UnitTests.dll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check driver imports
