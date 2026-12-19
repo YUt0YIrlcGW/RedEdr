@@ -89,15 +89,16 @@ jobs:
             Export-Certificate -Cert $certificate -FilePath "$artifactDir\RedEdrDriver.cer" | Out-Null
             & $env:SIGNTOOL sign /fd SHA256 /sha1 $certificate.Thumbprint C:\RedEdr\RedEdrDriver.sys
             if ($LASTEXITCODE -ne 0) { throw "Driver signing failed with exit code $LASTEXITCODE" }
-            Import-Certificate -FilePath "$artifactDir\RedEdrDriver.cer" -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            certutil -user -addstore Root "$artifactDir\RedEdrDriver.cer" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Test certificate installation failed with exit code $LASTEXITCODE" }
             & $env:SIGNTOOL verify /pa C:\RedEdr\RedEdrDriver.sys
             if ($LASTEXITCODE -ne 0) { throw "Driver signature verification failed with exit code $LASTEXITCODE" }
             Copy-Item C:\RedEdr\RedEdrDriver.sys $artifactDir
             Copy-Item RedEdrDriver\RedEdrDriver.inf $artifactDir
           }
           finally {
-            Remove-Item -Path "Cert:\CurrentUser\Root\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue
-            Remove-Item -Path "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue
+            certutil -user -delstore Root $certificate.Thumbprint | Out-Null
+            certutil -user -delstore My $certificate.Thumbprint | Out-Null
           }
 
       - uses: actions/upload-artifact@v4
