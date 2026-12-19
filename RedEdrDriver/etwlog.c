@@ -4,6 +4,10 @@
 #include "etwlog.h"
 #include "../Shared/common.h"
 
+#ifndef STATUS_PROC_NOT_FOUND
+#define STATUS_PROC_NOT_FOUND ((NTSTATUS)0xC000007FL)
+#endif
+
 //
 // Define the TraceLogging provider (actual definition, not extern).
 // This is the single definition; etwlog.h has only the DECLARE.
