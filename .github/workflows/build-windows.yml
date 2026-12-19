@@ -49,9 +49,13 @@ jobs:
       - name: Build the driver and solution
         shell: pwsh
         run: |
-          & $env:MSBUILD RedEdr.sln /p:Configuration=Debug /p:Platform=x64 /t:RedEdrDriver /m
+          $kitRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          subst W: $kitRoot
+          if ($env:LIB) { $env:LIB = $env:LIB.Replace($kitRoot, 'W:') }
+          if ($env:LIBPATH) { $env:LIBPATH = $env:LIBPATH.Replace($kitRoot, 'W:') }
+          & $env:MSBUILD RedEdr.sln /p:Configuration=Debug /p:Platform=x64 /p:WDKContentRoot=W:\ /p:WindowsSdkDir=W:\ /t:RedEdrDriver /m
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $env:MSBUILD RedEdr.sln /p:Configuration=Debug /p:Platform=x64 /m
+          & $env:MSBUILD RedEdr.sln /p:Configuration=Debug /p:Platform=x64 /p:WDKContentRoot=W:\ /p:WindowsSdkDir=W:\ /m
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run native unit tests
