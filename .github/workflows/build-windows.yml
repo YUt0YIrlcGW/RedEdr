@@ -49,10 +49,11 @@ jobs:
       - name: Build the driver and solution
         shell: pwsh
         run: |
+          Write-Host "Original LIB: $env:LIB"
+          Write-Host "Original LIBPATH: $env:LIBPATH"
+          Remove-Item Env:LIB,Env:LIBPATH -ErrorAction SilentlyContinue
           $kitRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
           subst W: $kitRoot
-          if ($env:LIB) { $env:LIB = $env:LIB.Replace($kitRoot, 'W:') }
-          if ($env:LIBPATH) { $env:LIBPATH = $env:LIBPATH.Replace($kitRoot, 'W:') }
           & $env:MSBUILD RedEdr.sln /p:Configuration=Debug /p:Platform=x64 /p:WDKContentRoot=W:\ /p:WindowsSdkDir=W:\ /t:RedEdrDriver /m
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:MSBUILD RedEdr.sln /p:Configuration=Debug /p:Platform=x64 /p:WDKContentRoot=W:\ /p:WindowsSdkDir=W:\ /m
