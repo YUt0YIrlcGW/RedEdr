@@ -51,7 +51,7 @@ static BOOLEAN g_etwLogRegistered = FALSE;
 NTSTATUS EtwLogInit(void)
 {
     NTSTATUS status = TraceLoggingRegister(g_RedEdrKernelLogProvider);
-    if (status == ERROR_PROC_NOT_FOUND) {
+    if (status == STATUS_PROC_NOT_FOUND) {
         // Callback collection and its named pipes do not require the optional log provider.
         DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL,
                    "[RedEdr KRN] TraceLogging unavailable 0x%08X; continuing without it\n", status);
