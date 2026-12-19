@@ -85,13 +85,20 @@ jobs:
           $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=RedEdr CI Test' -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(7)
           $artifactDir = "$env:GITHUB_WORKSPACE\artifacts\server2019"
           New-Item -ItemType Directory -Force $artifactDir | Out-Null
-          Export-Certificate -Cert $certificate -FilePath "$artifactDir\RedEdrDriver.cer" | Out-Null
-          & $env:SIGNTOOL sign /fd SHA256 /sha1 $certificate.Thumbprint C:\RedEdr\RedEdrDriver.sys
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $signature = Get-AuthenticodeSignature C:\RedEdr\RedEdrDriver.sys
-          if (-not $signature.Signature) { throw 'The driver is not signed' }
-          Copy-Item C:\RedEdr\RedEdrDriver.sys $artifactDir
-          Copy-Item RedEdrDriver\RedEdrDriver.inf $artifactDir
+          try {
+            Export-Certificate -Cert $certificate -FilePath "$artifactDir\RedEdrDriver.cer" | Out-Null
+            & $env:SIGNTOOL sign /fd SHA256 /sha1 $certificate.Thumbprint C:\RedEdr\RedEdrDriver.sys
+            if ($LASTEXITCODE -ne 0) { throw "Driver signing failed with exit code $LASTEXITCODE" }
+            Import-Certificate -FilePath "$artifactDir\RedEdrDriver.cer" -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            & $env:SIGNTOOL verify /pa C:\RedEdr\RedEdrDriver.sys
+            if ($LASTEXITCODE -ne 0) { throw "Driver signature verification failed with exit code $LASTEXITCODE" }
+            Copy-Item C:\RedEdr\RedEdrDriver.sys $artifactDir
+            Copy-Item RedEdrDriver\RedEdrDriver.inf $artifactDir
+          }
+          finally {
+            Remove-Item -Path "Cert:\CurrentUser\Root\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item -Path "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue
+          }
 
       - uses: actions/upload-artifact@v4
         with:
