@@ -46,6 +46,12 @@ jobs:
           Add-Content $env:GITHUB_ENV "SIGNTOOL=$signtool"
           Add-Content $env:GITHUB_ENV "VSTEST=$vstest"
 
+      - name: Restore declared NuGet packages
+        shell: pwsh
+        run: |
+          nuget restore RedEdr.sln -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build the driver and solution
         shell: pwsh
         run: |
