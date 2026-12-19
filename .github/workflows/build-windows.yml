@@ -18,6 +18,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install the matching WDK
+        shell: pwsh
+        run: |
+          $installer = "$env:TEMP\wdksetup.exe"
+          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2335869' -OutFile $installer
+          $process = Start-Process -FilePath $installer -ArgumentList '/quiet', '/norestart' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "WDK installation failed with exit code $($process.ExitCode)" }
+
       - name: Resolve build tools
         shell: pwsh
         run: |
