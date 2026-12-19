@@ -46,22 +46,34 @@ static UCHAR SeverityToEtwLevel(int severity)
 }
 
 
+static BOOLEAN g_etwLogRegistered = FALSE;
+
 NTSTATUS EtwLogInit(void)
 {
     NTSTATUS status = TraceLoggingRegister(g_RedEdrKernelLogProvider);
+    if (status == ERROR_PROC_NOT_FOUND) {
+        // Callback collection and its named pipes do not require the optional log provider.
+        DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL,
+                   "[RedEdr KRN] TraceLogging unavailable 0x%08X; continuing without it\n", status);
+        return STATUS_SUCCESS;
+    }
     if (!NT_SUCCESS(status)) {
         // Fall back to DbgPrintEx so a kernel debugger still sees the failure.
         DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL,
                    "[RedEdr KRN] EtwLogInit: TraceLoggingRegister failed 0x%08X\n", status);
         return status;
     }
+    g_etwLogRegistered = TRUE;
     return STATUS_SUCCESS;
 }
 
 
 void EtwLogUninit(void)
 {
-    TraceLoggingUnregister(g_RedEdrKernelLogProvider);
+    if (g_etwLogRegistered) {
+        TraceLoggingUnregister(g_RedEdrKernelLogProvider);
+        g_etwLogRegistered = FALSE;
+    }
 }
 
 
