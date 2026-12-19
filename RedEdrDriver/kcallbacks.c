@@ -231,7 +231,7 @@ VOID EnableTelemetryLoggingForProcessByName(PCWSTR targetName) {
     } SYSTEM_PROCESS_INFORMATION, *PSYSTEM_PROCESS_INFORMATION;
 
     ULONG bufferSize = 1024 * 1024; // 1 MB initial allocation
-    PVOID buffer = ExAllocatePool2(POOL_FLAG_NON_PAGED, bufferSize, 'PrEn');
+    PVOID buffer = ExAllocatePoolZero(POOL_FLAG_NON_PAGED, bufferSize, 'PrEn');
     if (buffer == NULL) {
         LOG_A(LOG_WARNING, "EnableTelemetryLoggingForProcessByName: allocation failed");
         return;
@@ -362,7 +362,7 @@ void CreateProcessNotifyRoutine(PEPROCESS process, HANDLE pid, PPS_CREATE_NOTIFY
         //LOG_A(LOG_INFO, "            DOS path: %ws", objFileDosDeviceName->Name.Buffer);
         //LOG_A(LOG_INFO, "            CommandLine: %ws", createInfo->CommandLine->Buffer);
 
-        processInfo = ExAllocatePool2(POOL_FLAG_NON_PAGED, sizeof(PROCESS_INFO), 'Proc');
+        processInfo = ExAllocatePoolZero(POOL_FLAG_NON_PAGED, sizeof(PROCESS_INFO), 'Proc');
         if (!processInfo) {
             if (processName) ExFreePool(processName);
             if (parent_processName) ExFreePool(parent_processName);
@@ -533,7 +533,7 @@ void TdSetCallContext(
 {
     PTD_CALL_CONTEXT CallContext;
 
-    CallContext = (PTD_CALL_CONTEXT)ExAllocatePool2(
+    CallContext = (PTD_CALL_CONTEXT)ExAllocatePoolZero(
         POOL_FLAG_PAGED, sizeof(TD_CALL_CONTEXT), TD_CALL_CONTEXT_TAG
     );
 

@@ -315,6 +315,13 @@ Requirements:
   Follow Microsoft's [Download the WDK](https://learn.microsoft.com/en-us/windows-hardware/drivers/download-the-wdk)
   guide *exactly* - the WDK installer must run after the matching SDK.
 
+For the Windows Server 2019 x64 driver target, the project defines
+`POOL_ZERO_DOWN_LEVEL_SUPPORT=1` and uses `ExAllocatePoolZero` for pool
+allocations. `DriverEntry` calls `ExInitializeDriverRuntime(DrvRtPoolNxOptIn)`
+before any allocation. Build with Visual Studio 2022 and a WDK for Windows 10
+version 2004 or later. These changes affect only `RedEdrDriver.sys`; the PPL and
+ETW-TI prerequisites are unchanged.
+
 Build (Debug is currently the supported configuration; artefacts deploy to
 `C:\RedEdr\`):
 

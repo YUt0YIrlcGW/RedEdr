@@ -21,7 +21,7 @@ NTSTATUS AddProcessInfo(HANDLE ProcessId, PPROCESS_INFO ProcessInfo)
     ULONG index = HashFunction(ProcessId);
     PHASH_ENTRY entry;
 
-    entry = (PHASH_ENTRY)ExAllocatePool2(
+    entry = (PHASH_ENTRY)ExAllocatePoolZero(
         POOL_FLAG_NON_PAGED, sizeof(HASH_ENTRY), 'Hash');
     if (!entry) {
         return STATUS_INSUFFICIENT_RESOURCES;

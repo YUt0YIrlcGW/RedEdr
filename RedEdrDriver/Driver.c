@@ -315,6 +315,7 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING Regi
     UNREFERENCED_PARAMETER(RegistryPath); // Prevent compiler error such as unreferenced parameter (error 4)
     NTSTATUS status;
 
+    ExInitializeDriverRuntime(DrvRtPoolNxOptIn);
     // Register the ETW log provider first, so all subsequent LOG_A calls are
     // captured. If this fails the driver has no observability, so fail load.
     status = EtwLogInit();
