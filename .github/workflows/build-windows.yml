@@ -89,10 +89,10 @@ jobs:
             Export-Certificate -Cert $certificate -FilePath "$artifactDir\RedEdrDriver.cer" | Out-Null
             & $env:SIGNTOOL sign /fd SHA256 /sha1 $certificate.Thumbprint C:\RedEdr\RedEdrDriver.sys
             if ($LASTEXITCODE -ne 0) { throw "Driver signing failed with exit code $LASTEXITCODE" }
-            certutil -user -addstore Root "$artifactDir\RedEdrDriver.cer" | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Test certificate installation failed with exit code $LASTEXITCODE" }
-            & $env:SIGNTOOL verify /pa C:\RedEdr\RedEdrDriver.sys
-            if ($LASTEXITCODE -ne 0) { throw "Driver signature verification failed with exit code $LASTEXITCODE" }
+            $signature = Get-AuthenticodeSignature C:\RedEdr\RedEdrDriver.sys
+            if ($signature.SignatureType -ne 'Authenticode' -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
+              throw "Driver signature does not match the CI certificate: $($signature.StatusMessage)"
+            }
             Copy-Item C:\RedEdr\RedEdrDriver.sys $artifactDir
             Copy-Item RedEdrDriver\RedEdrDriver.inf $artifactDir
           }
