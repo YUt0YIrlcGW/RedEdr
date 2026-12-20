@@ -194,11 +194,14 @@ BOOL ProcessResolver::PopulateAllProcesses() {
 }
 
 
-// Re-evaluate all cached processes with current target names
-void ProcessResolver::RefreshTargetMatching() {
-    LOG_A(LOG_INFO, "ProcessResolver: Re-evaluating all cached processes with current target names");
+// Re-evaluate all running processes with current target names
+BOOL ProcessResolver::RefreshTargetMatching() {
+    LOG_A(LOG_INFO, "ProcessResolver: Re-evaluating all running processes with current target names");
+    if (!PopulateAllProcesses()) {
+        return FALSE;
+    }
+
     std::lock_guard<std::mutex> lock(cache_mutex);
-    
     for (auto& pair : cache) {
         Process& process = *pair.second;
         // Don't observe ourselves
@@ -208,6 +211,7 @@ void ProcessResolver::RefreshTargetMatching() {
         }
         process.ObserveIfMatchesTargets(targetProcessNames);
     }
+    return TRUE;
 }
 
 

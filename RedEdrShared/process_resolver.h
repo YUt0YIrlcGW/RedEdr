@@ -25,7 +25,7 @@ public:
     BOOL PopulateAllProcesses();
     void LogCacheStatistics();
     //void RefreshCache();
-    void RefreshTargetMatching();
+    BOOL RefreshTargetMatching();
 
     void SetTargetNames(const std::vector<std::string>& names);
     std::vector<std::string> GetTargetNames() const;  // returns a snapshot copy (thread-safe)

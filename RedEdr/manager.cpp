@@ -39,7 +39,10 @@ BOOL ManagerApplyNewTargets(std::vector<std::string> traceNames) {
     if (g_Config.do_etw) {
         // Re-evaluate all cached processes with the new target names
         g_ProcessResolver.SetTargetNames(g_Config.targetProcessNames);
-        g_ProcessResolver.RefreshTargetMatching();
+        if (!g_ProcessResolver.RefreshTargetMatching()) {
+            LOG_A(LOG_ERROR, "Manager: Failed to refresh running processes for the new targets");
+            return FALSE;
+        }
     }
     
     // Kernel Config
