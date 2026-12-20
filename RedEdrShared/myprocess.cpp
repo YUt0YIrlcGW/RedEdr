@@ -27,6 +27,28 @@ static std::string ExtractFilename(const std::string& path) {
 }
 
 
+BOOL GetProcessCreationTime(DWORD pid, ULONGLONG* creationTime) {
+    if (!creationTime) {
+        return FALSE;
+    }
+    *creationTime = 0;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) {
+        return FALSE;
+    }
+    FILETIME created = {};
+    FILETIME exited = {};
+    FILETIME kernel = {};
+    FILETIME user = {};
+    const BOOL result = GetProcessTimes(process, &created, &exited, &kernel, &user);
+    CloseHandle(process);
+    if (result) {
+        *creationTime = (static_cast<ULONGLONG>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+    }
+    return result;
+}
+
+
 // Helper function to get process PEB info by PID
 // Falls back to process name if PEB info cannot be retrieved
 ProcessPebInfoRet GetProcessNameByPid(DWORD pid) {
@@ -143,6 +165,8 @@ bool Process::AugmentInfo() {
 Process* MakeProcess(DWORD pid, std::vector<std::string> targetNames) {
 	Process* process;
 	process = new Process(pid);
+	GetProcessCreationTime(pid, &process->creationTime);
+	process->identityCheckTick = GetTickCount64();
 
 	// Process PEB info
 	ProcessPebInfoRet pebInfo = GetProcessNameByPid(pid);

@@ -33,6 +33,8 @@ public:
 public:
     DWORD id = 0;
     BOOL observe = FALSE;
+    ULONGLONG creationTime = 0;  // FILETIME as an unsigned 64-bit value.
+    ULONGLONG identityCheckTick = 0;
 
     std::atomic<BOOL> augmented{FALSE};
 
@@ -51,3 +53,4 @@ private:
 
 
 Process* MakeProcess(DWORD pid, std::vector<std::string> targetNames);
+BOOL GetProcessCreationTime(DWORD pid, ULONGLONG* creationTime);

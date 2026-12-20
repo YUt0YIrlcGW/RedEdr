@@ -163,6 +163,18 @@ namespace UnitTests
             Assert::AreEqual(currentName, resolved->name);
             Assert::IsTrue(resolved->observe);
             Assert::IsFalse(resolved->augmented.load());
+
+            Assert::IsTrue(current->creationTime != 0);
+            auto reused = std::make_unique<Process>(pid);
+            reused->name = currentName;
+            reused->creationTime = current->creationTime - 1;
+            reused->augmented = TRUE;
+            resolver.SetProcessForTest(std::move(reused));
+            resolved = resolver.getObject(pid);
+            Assert::IsNotNull(resolved);
+            Assert::AreEqual(current->creationTime, resolved->creationTime);
+            Assert::IsTrue(resolved->observe);
+            Assert::IsFalse(resolved->augmented.load());
         }
 
         // BUG-REDEDR-CALLSTACK-DETAIL

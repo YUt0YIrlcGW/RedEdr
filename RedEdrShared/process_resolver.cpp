@@ -63,7 +63,7 @@ std::vector<std::string> ProcessResolver::GetTargetNames() const {
 }
 
 
-// Get an object from the cache, creating it if it doesn't exist.
+// Get the current process object, replacing a stale cache entry when a PID is reused.
 // The returned pointer is stable for the lifetime of the cache entry
 // (unique_ptr in an unordered_map is not moved by insertions).
 // Callers must not hold the pointer across operations that may call removeObject().
@@ -74,7 +74,36 @@ Process* ProcessResolver::getObject(DWORD id) {
         std::lock_guard<std::mutex> lock(cache_mutex);
         auto it = cache.find(id);
         if (it != cache.end()) {
-            return it->second.get();  // Fast path: already cached
+            Process* cached = it->second.get();
+            const ULONGLONG now = GetTickCount64();
+            if (cached->identityCheckTick == 0 || now - cached->identityCheckTick >= 1000) {
+                bool replaced = false;
+                ULONGLONG creationTime = 0;
+                if (GetProcessCreationTime(id, &creationTime)) {
+                    if (cached->creationTime != 0 && cached->creationTime != creationTime) {
+                        replaced = true;
+                    }
+                    else if (cached->creationTime == 0) {
+                        std::unique_ptr<Process> current(MakeProcess(id, {}));
+                        if (current && !current->name.empty() && _stricmp(cached->name.c_str(), current->name.c_str()) != 0) {
+                            replaced = true;
+                        }
+                        else {
+                            cached->creationTime = creationTime;
+                        }
+                    }
+                }
+                cached->identityCheckTick = now;
+                if (replaced) {
+                    cache.erase(it);
+                }
+                else {
+                    return cached;
+                }
+            }
+            else {
+                return cached;
+            }
         }
         // Snapshot target names so MakeProcess() doesn't race with SetTargetNames()
         targetNamesCopy = targetProcessNames;
