@@ -31,8 +31,7 @@ TRACELOGGING_DECLARE_PROVIDER(g_RedEdrKernelLogProvider);
 
 //
 // Register the ETW provider. Must be called once during DriverEntry, before
-// any LOG_A call. The callback and pipe transports must still start when the
-// optional TraceLogging provider is unavailable on an older kernel.
+// any LOG_A call. Returns STATUS_SUCCESS on success.
 //
 NTSTATUS EtwLogInit(void);
 

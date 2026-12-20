@@ -1,0 +1,110 @@
+# BUG-REDEDR-WIN2019: pool allocation and hook/kernel collection regression.
+# Run elevated on Windows Server 2019 with the test-signing certificate installed.
+[CmdletBinding()]
+param(
+    [ValidateSet('kernel', 'hook')]
+    [string]$Mode = 'kernel',
+    [string]$RedEdrDir = 'C:\RedEdr'
+)
+
+$ErrorActionPreference = 'Stop'
+$rededrExe = Join-Path $RedEdrDir 'RedEdr.exe'
+$driverPath = Join-Path $RedEdrDir 'RedEdrDriver\RedEdrDriver.sys'
+$rededrProcess = $null
+$targetProcess = $null
+
+if ([Environment]::OSVersion.Version.Build -ne 17763) {
+    throw 'BUG-REDEDR-WIN2019 requires Windows Server 2019 build 17763'
+}
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run this test elevated'
+}
+if (Get-Process -Name RedEdr -ErrorAction SilentlyContinue) {
+    throw 'Stop the existing RedEdr collector before running this test'
+}
+if (Get-Service -Name RedEdr -ErrorAction SilentlyContinue) {
+    throw 'Unload the existing RedEdr driver before running this test'
+}
+if ((Get-AuthenticodeSignature $driverPath).Status -ne 'Valid') {
+    throw "The test-signed driver is not trusted: $driverPath"
+}
+
+try {
+    $arguments = @('--etw', '--kernel')
+    if ($Mode -eq 'hook') {
+        $arguments += '--hook'
+    }
+    $arguments += @('--trace', 'notepad.exe')
+    $rededrProcess = Start-Process -FilePath $rededrExe -ArgumentList $arguments -WorkingDirectory $RedEdrDir -WindowStyle Hidden -PassThru
+
+    $stats = $null
+    foreach ($attempt in 1..60) {
+        try {
+            $stats = Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/stats' -TimeoutSec 2
+            break
+        } catch {
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    if ($null -eq $stats) {
+        throw 'The RedEdr web API did not become ready'
+    }
+
+    $targetProcess = Start-Process -FilePath 'notepad.exe' -ArgumentList 'C:\Windows\win.ini' -PassThru
+    $kernelEvents = @()
+    $hookEvents = @()
+    $events = @()
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        Start-Sleep -Milliseconds 500
+        $events = @(Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/logs/rededr' -TimeoutSec 5)
+        $kernelEvents = @($events | Where-Object { $_.type -eq 'kernel' -and [int64]$_.pid -eq $targetProcess.Id })
+        $hookEvents = @($events | Where-Object {
+            $_.type -eq 'dll' -and [int64]$_.pid -eq $targetProcess.Id -and
+            $_.func -like 'Nt*' -and $null -ne $_.callstack -and $_.callstack.Count -gt 0
+        })
+    } while (($kernelEvents.Count -eq 0 -or ($Mode -eq 'hook' -and $hookEvents.Count -eq 0)) -and [DateTime]::UtcNow -lt $deadline)
+
+    $stats = Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/stats' -TimeoutSec 5
+    $metadata = @($events | Where-Object { $_.type -eq 'meta' })[0]
+    $checks = [ordered]@{
+        service_running = (Get-Service -Name RedEdr).Status -eq 'Running'
+        kernel_enabled = $metadata.do_kernel -eq $true
+        hook_matches_mode = $metadata.do_hook -eq ($Mode -eq 'hook')
+        etwti_disabled = $metadata.do_etwti -eq $false
+        kernel_events_for_target = $kernelEvents.Count -gt 0
+        kernel_counter = $stats.num_kernel -gt 0
+        dll_events_with_callstack = $Mode -ne 'hook' -or ($hookEvents.Count -gt 0 -and $stats.num_dll -gt 0)
+    }
+    $result = [ordered]@{
+        bug_id = 'BUG-REDEDR-WIN2019'
+        test_case = "Server2019-$Mode"
+        mode = $Mode
+        os_build = [Environment]::OSVersion.Version.Build
+        driver_sha256 = (Get-FileHash $driverPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        rededr_pid = $rededrProcess.Id
+        target_pid = $targetProcess.Id
+        stats = $stats
+        kernel_event_count = $kernelEvents.Count
+        hook_event_with_callstack_count = $hookEvents.Count
+        checks = $checks
+        passed = -not ($checks.Values -contains $false)
+    }
+    $resultPath = Join-Path $env:TEMP "RedEdr-BUG-REDEDR-WIN2019-$Mode.json"
+    $result | ConvertTo-Json -Depth 8 | Set-Content -Path $resultPath -Encoding UTF8
+    $result | ConvertTo-Json -Depth 8 -Compress
+    if (-not $result.passed) {
+        throw "BUG-REDEDR-WIN2019 regression failed; evidence: $resultPath"
+    }
+    Write-Host "BUG-REDEDR-WIN2019 $Mode passed; evidence: $resultPath"
+} finally {
+    if ($null -ne $targetProcess -and -not $targetProcess.HasExited) {
+        Stop-Process -Id $targetProcess.Id -Force
+    }
+    if (Get-Service -Name RedEdr -ErrorAction SilentlyContinue) {
+        & $rededrExe --krnunload | Out-Null
+    }
+    if ($null -ne $rededrProcess -and -not $rededrProcess.HasExited) {
+        Stop-Process -Id $rededrProcess.Id -Force
+    }
+}

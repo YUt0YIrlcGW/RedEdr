@@ -22,7 +22,7 @@ NTSTATUS AddProcessInfo(HANDLE ProcessId, PPROCESS_INFO ProcessInfo)
     PHASH_ENTRY entry;
 
     entry = (PHASH_ENTRY)ExAllocatePoolZero(
-        POOL_FLAG_NON_PAGED, sizeof(HASH_ENTRY), 'Hash');
+        NonPagedPoolNx, sizeof(HASH_ENTRY), 'Hash');
     if (!entry) {
         return STATUS_INSUFFICIENT_RESOURCES;
     }

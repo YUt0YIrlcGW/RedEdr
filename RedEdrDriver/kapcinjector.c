@@ -165,7 +165,7 @@ NTSTATUS DllInject(HANDLE ProcessId, PEPROCESS PeProcess, PETHREAD PeThread, BOO
 	KeUnstackDetachProcess(&KasState);
 	// 8) Allocate memory again for an KAPC variable
 	//Apc = (PKAPC)ExAllocatePool(NonPagedPool, sizeof(KAPC));
-	Apc = (PKAPC)ExAllocatePoolZero(POOL_FLAG_NON_PAGED, sizeof(KAPC), 'Tag1');
+	Apc = (PKAPC)ExAllocatePoolZero(NonPagedPoolNx, sizeof(KAPC), 'Tag1');
 	if (Apc)
 	{
 		// 9) Initialize the APC inserting the address of the stub LoadLibraryExA and the allocated 
@@ -334,7 +334,7 @@ int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_I
 	// 5) Next step is to allocate memory for an KAPC variable
 	PKAPC Apc;
 	//Apc = (PKAPC)ExAllocatePool(NonPagedPool, sizeof(KAPC));
-	Apc = (PKAPC)ExAllocatePoolZero(POOL_FLAG_NON_PAGED, sizeof(KAPC), 'Tag1');
+	Apc = (PKAPC)ExAllocatePoolZero(NonPagedPoolNx, sizeof(KAPC), 'Tag1');
 	if (!Apc)
 	{
 		//LOG_A(LOG_INFO, "[ ] apc error\n");

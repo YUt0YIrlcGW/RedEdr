@@ -52,6 +52,11 @@ jobs:
           nuget restore RedEdr.sln -NonInteractive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Validate the Server 2019 regression script syntax
+        shell: pwsh
+        run: |
+          [void][scriptblock]::Create((Get-Content RedEdrDriver\Server2019SmokeTest.ps1 -Raw))
+
       - name: Build the driver and solution
         shell: pwsh
         run: |
@@ -94,7 +99,11 @@ jobs:
               throw "Driver signature does not match the CI certificate: $($signature.StatusMessage)"
             }
             Copy-Item C:\RedEdr\RedEdrDriver.sys $artifactDir
+            Copy-Item C:\RedEdr\RedEdrDriver\RedEdrDriver.pdb $artifactDir
+            Copy-Item C:\RedEdr\RedEdr.exe $artifactDir
+            Copy-Item C:\RedEdr\RedEdrDll.dll $artifactDir
             Copy-Item RedEdrDriver\RedEdrDriver.inf $artifactDir
+            Copy-Item RedEdrDriver\Server2019SmokeTest.ps1 $artifactDir
           }
           finally {
             certutil -user -delstore Root $certificate.Thumbprint | Out-Null

@@ -341,6 +341,22 @@ exactly, driver builds silently produce broken binaries or fail cryptically.
 When in doubt, uninstall both and reinstall in the order the WDK page
 prescribes.
 
+### Windows Server 2019 smoke test
+
+On a snapshotted Server 2019 VM, deploy `RedEdrDriver.sys` to
+`C:\RedEdr\RedEdrDriver\` and install the matching test certificate in the
+Trusted Root store. With `RedEdr.exe` and `RedEdrDll.dll` in `C:\RedEdr\`,
+run the following commands elevated, one at a time:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\RedEdr\Server2019SmokeTest.ps1 -Mode kernel
+powershell -ExecutionPolicy Bypass -File C:\RedEdr\Server2019SmokeTest.ps1 -Mode hook
+```
+
+`BUG-REDEDR-WIN2019` checks the driver service, kernel callbacks for a newly
+created Notepad process, and `Nt*` DLL events with call stacks. Results are
+written to `RedEdr-BUG-REDEDR-WIN2019-<mode>.json` in the temporary directory.
+
 
 ## Further reading
 
