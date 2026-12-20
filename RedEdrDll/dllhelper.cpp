@@ -68,6 +68,13 @@ extern BOOL HooksInitialized;
 BOOL IsSymInitialized = FALSE;
 
 std::mutex InitSymMtx;
+static StackWalk64Function g_StackWalk64 = StackWalk64;
+
+#ifdef _UNITTEST
+void SetStackWalk64ForTest(StackWalk64Function walker) {
+    g_StackWalk64 = walker ? walker : StackWalk64;
+}
+#endif
 
 void doInitSym(HANDLE hProcess) {
     // First thread gonna do the shit. 
@@ -119,7 +126,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     int n = 0;
     SIZE_T returnLength = 0;
     int didWalk = 0;
-    while (StackWalk64(machineType, hProcess, hThread, &stackFrame, &context,
+    while (g_StackWalk64(machineType, hProcess, hThread, &stackFrame, &context,
         NULL, NULL, NULL, NULL))
     {
         DWORD64 address = stackFrame.AddrPC.Offset;
