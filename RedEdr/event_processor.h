@@ -21,6 +21,7 @@ public:
 	std::string GetAllAsJson();
 	void WriteEventsAsJson(std::ostream& output);
 	std::pair<std::string, std::streamoff> GetJournalSnapshot();
+	std::pair<std::string, std::streamoff> GetJournalSnapshot(size_t before_id);
 	nlohmann::json GetStats();
 	void ResetData();
 	void EventStats(nlohmann::json& j);

@@ -194,6 +194,17 @@ DWORD WINAPI WebserverThread(LPVOID param) {
         */
         try {
             auto snapshot = g_EventProcessor.GetJournalSnapshot();
+            if (req.has_param("before_id")) {
+                try {
+                    size_t before_id = std::stoull(req.get_param_value("before_id"));
+                    snapshot = g_EventProcessor.GetJournalSnapshot(before_id);
+                }
+                catch (const std::exception&) {
+                    res.status = 400;
+                    res.set_content("Invalid before_id", "text/plain");
+                    return;
+                }
+            }
             auto input = std::make_shared<std::ifstream>(snapshot.first, std::ios::binary);
             if (!*input) {
                 res.status = 500;

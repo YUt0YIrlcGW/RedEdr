@@ -344,6 +344,80 @@ std::pair<std::string, std::streamoff> EventProcessor::GetJournalSnapshot() {
     return {journal_path, size};
 }
 
+std::pair<std::string, std::streamoff> EventProcessor::GetJournalSnapshot(size_t before_id) {
+    std::string path;
+    size_t records;
+    {
+        std::lock_guard<std::mutex> lock(output_mutex);
+        journal.flush();
+        if (!journal) {
+            throw std::runtime_error("EventProcessor: event journal is not writable");
+        }
+        records = journal_records;
+        path = journal_path;
+        if (before_id >= records) {
+            throw std::out_of_range("EventProcessor: before_id exceeds journal records");
+        }
+        if (before_id + 1 == records) {
+            std::streamoff size = journal.tellp();
+            if (size < 0) {
+                throw std::runtime_error("EventProcessor: cannot determine event journal size");
+            }
+            return {path, size};
+        }
+    }
+
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        throw std::runtime_error("EventProcessor: cannot read event journal: " + path);
+    }
+    size_t current = 0;
+    size_t depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    std::streamoff offset = 0;
+    char buffer[64 * 1024];
+    while (input) {
+        input.read(buffer, sizeof(buffer));
+        std::streamsize count = input.gcount();
+        for (std::streamsize index = 0; index < count; index++) {
+            char c = buffer[index];
+            offset++;
+            if (in_string) {
+                if (escaped) {
+                    escaped = false;
+                }
+                else if (c == '\\') {
+                    escaped = true;
+                }
+                else if (c == '"') {
+                    in_string = false;
+                }
+                continue;
+            }
+            if (c == '"') {
+                in_string = true;
+            }
+            else if (c == '{' || c == '[') {
+                depth++;
+            }
+            else if (c == '}' || c == ']') {
+                if (depth == 0) {
+                    throw std::runtime_error("EventProcessor: invalid journal structure");
+                }
+                depth--;
+                if (depth == 1 && c == '}') {
+                    current++;
+                    if (current == before_id + 1) {
+                        return {path, offset};
+                    }
+                }
+            }
+        }
+    }
+    throw std::out_of_range("EventProcessor: before_id exceeds journal records");
+}
+
 void EventProcessor::WriteEventsAsJson(std::ostream& output) {
     auto snapshot = GetJournalSnapshot();
     std::ifstream input(snapshot.first, std::ios::binary);
@@ -371,6 +445,7 @@ nlohmann::json EventProcessor::GetStats() {
     std::lock_guard<std::mutex> lock(output_mutex);
     return {
         {"events_count", event_count},
+        {"last_id", journal_records > 0 ? journal_records - 1 : 0},
         {"num_kernel", num_kernel},
         {"num_etw", num_etw},
         {"num_etwti", num_etwti},

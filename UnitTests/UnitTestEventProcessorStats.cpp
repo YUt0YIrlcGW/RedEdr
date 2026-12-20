@@ -43,11 +43,18 @@ namespace UnitTests
             nlohmann::json metadata = {{"type", "meta"}, {"event", "ppl_start"}};
             processor.AnalyzeEventJson(metadata);
             Assert::AreEqual(0, processor.GetStats()["events_count"].get<int>());
+            Assert::AreEqual(1, processor.GetStats()["last_id"].get<int>());
             Assert::AreEqual(1, metadata["id"].get<int>());
-            nlohmann::json event = {{"type", "kernel"}};
+            nlohmann::json event = {{"type", "kernel"}, {"detail", "},{ \"not_json\": true}"}};
             processor.AnalyzeEventJson(event);
             Assert::AreEqual(1, processor.GetStats()["events_count"].get<int>());
+            Assert::AreEqual(2, processor.GetStats()["last_id"].get<int>());
             Assert::AreEqual(2, event["id"].get<int>());
+            auto initial = processor.GetJournalSnapshot(0);
+            auto before_kernel = processor.GetJournalSnapshot(1);
+            auto current = processor.GetJournalSnapshot(2);
+            Assert::IsTrue(initial.second < before_kernel.second);
+            Assert::IsTrue(before_kernel.second < current.second);
             Assert::AreEqual(static_cast<size_t>(3), nlohmann::json::parse(processor.GetAllAsJson()).size());
         }
 
