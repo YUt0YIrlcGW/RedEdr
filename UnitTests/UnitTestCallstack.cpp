@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../RedEdrDll/dllhelper.h"
+#include "process_query.h"
 #include "json.hpp"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -147,6 +148,7 @@ namespace UnitTests {
             IsSymInitialized = FALSE;
             HooksInitialized = TRUE;
             SetStackWalk64ForTest(nullptr);
+            Assert::IsTrue(InitProcessQuery());
             char buffer[8192] = {};
             LogMyStackTrace(buffer, sizeof(buffer));
             const auto stack = nlohmann::json::parse(buffer);
