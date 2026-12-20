@@ -57,7 +57,8 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
         Start-Sleep -Milliseconds 500
-        $events = @(Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/logs/rededr' -TimeoutSec 5)
+        $eventResponse = Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/logs/rededr' -TimeoutSec 5
+        $events = @($eventResponse | ForEach-Object { $_ })
         $kernelEvents = @($events | Where-Object { $_.type -eq 'kernel' -and [int64]$_.pid -eq $targetProcess.Id })
         $hookEvents = @($events | Where-Object {
             $_.type -eq 'dll' -and [int64]$_.pid -eq $targetProcess.Id -and

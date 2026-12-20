@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'RedEdrDriver/**'
+      - 'RedEdrDll/**'
       - 'README.md'
       - '.github/workflows/build-windows.yml'
 
@@ -83,6 +84,15 @@ jobs:
             throw 'The down-level allocation import is missing'
           }
           $imports -split "`n" | Select-String 'ExAllocatePool|ExInitializeDriverRuntime'
+
+      - name: Check injected DLL runtime dependencies
+        shell: pwsh
+        run: |
+          $imports = & $env:LINK_EXE /dump /imports C:\RedEdr\RedEdrDll.dll | Out-String
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($imports -match 'MSVCP140D\.dll|VCRUNTIME140D\.dll|VCRUNTIME140_1D\.dll|ucrtbased\.dll') {
+            throw "BUG-REDEDR-WIN2019-DLL-CRT: injected DLL requires the missing debug runtime: $($Matches[0])"
+          }
 
       - name: Test-sign and package the driver
         shell: pwsh
