@@ -401,8 +401,6 @@ void CreateProcessNotifyRoutine(PEPROCESS process, HANDLE pid, PPS_CREATE_NOTIFY
     if (processName) ExFreePool(processName);
     if (parent_processName) ExFreePool(parent_processName);
     if (parent_process) ObDereferenceObject(parent_process);
-    }
-}
 
     if (g_Settings.enable_logging && processInfo->observe) {
         char processName[PROC_NAME_LEN];
