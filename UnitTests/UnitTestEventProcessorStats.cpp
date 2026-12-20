@@ -3,6 +3,7 @@
 #include "event_aggregator.h"
 #include "event_processor.h"
 #include "json.hpp"
+#include "config.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

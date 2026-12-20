@@ -204,7 +204,7 @@ DWORD WINAPI WebserverThread(LPVOID param) {
             res.set_content_provider(journal_size + 1, "application/json",
                 [snapshot, input, journal_size](size_t offset, size_t length, httplib::DataSink& sink) {
                     if (offset < journal_size) {
-                        size_t count = std::min(length, journal_size - offset);
+                        size_t count = (std::min)(length, journal_size - offset);
                         std::vector<char> buffer(count);
                         input->clear();
                         input->seekg(static_cast<std::streamoff>(offset));
