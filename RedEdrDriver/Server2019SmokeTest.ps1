@@ -54,16 +54,25 @@ try {
     $kernelEvents = @()
     $hookEvents = @()
     $events = @()
+    $captureRetries = 0
+    $lastCaptureError = $null
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
         Start-Sleep -Milliseconds 500
-        $eventResponse = Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/logs/rededr' -TimeoutSec 5
+        try {
+            $eventResponse = Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/logs/rededr' -TimeoutSec 5
+        } catch {
+            $captureRetries++
+            $lastCaptureError = $_.Exception.Message
+            Start-Sleep -Milliseconds 250
+            continue
+        }
         $events = @($eventResponse | ForEach-Object { $_ })
         $kernelEvents = @($events | Where-Object { $_.type -eq 'kernel' -and [int64]$_.pid -eq $targetProcess.Id })
         $hookEvents = @($events | Where-Object {
             $_.type -eq 'dll' -and [int64]$_.pid -eq $targetProcess.Id -and
             $_.func -like 'Nt*' -and $null -ne $_.callstack -and $_.callstack.Count -gt 0 -and
-            @($_.callstack | Where-Object { $_.addr_info }).Count -gt 0 -and
+            @($_.callstack | Where-Object { $_.addr_info -like 'RedEdrDll.dll:*' }).Count -gt 0 -and
             @($_.callstack | Where-Object {
                 $_.state -ne 4096 -or $_.page_addr -eq 0 -or $_.size -eq 0 -or -not $_.protect -or -not $_.type
             }).Count -eq 0
@@ -92,6 +101,8 @@ try {
         stats = $stats
         kernel_event_count = $kernelEvents.Count
         hook_event_with_callstack_count = $hookEvents.Count
+        capture_retries = $captureRetries
+        last_capture_error = $lastCaptureError
         checks = $checks
         passed = -not ($checks.Values -contains $false)
     }
