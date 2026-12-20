@@ -83,7 +83,7 @@ Process* ProcessResolver::getObject(DWORD id) {
                     if (cached->creationTime != 0 && cached->creationTime != creationTime) {
                         replaced = true;
                     }
-                    else if (cached->creationTime == 0) {
+                    else if (cached->creationTime == 0 || cached->name.empty()) {
                         std::unique_ptr<Process> current(MakeProcess(id, {}));
                         if (current && !current->name.empty() && _stricmp(cached->name.c_str(), current->name.c_str()) != 0) {
                             replaced = true;
