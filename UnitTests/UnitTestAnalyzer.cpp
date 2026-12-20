@@ -50,5 +50,49 @@ namespace UnitTests
             Assert::AreEqual("ntdll.dll:.text", symbol.c_str());
         }
 
+        // BUG-024: a target change must discover a process created after the initial cache.
+        TEST_METHOD(RefreshTargetsIncludesProcessCreatedAfterInitialPopulation)
+        {
+            const auto previousTargets = g_ProcessResolver.GetTargetNames();
+            struct ResetTargets {
+                const std::vector<std::string>& targets;
+                ~ResetTargets() {
+                    g_ProcessResolver.ResetData();
+                    g_ProcessResolver.SetTargetNames(targets);
+                }
+            } resetTargets{ previousTargets };
+
+            g_ProcessResolver.ResetData();
+            g_ProcessResolver.SetTargetNames({ "not-the-new-target.exe" });
+            Assert::IsTrue(g_ProcessResolver.PopulateAllProcesses());
+
+            STARTUPINFOA startup{};
+            startup.cb = sizeof(startup);
+            PROCESS_INFORMATION process{};
+            std::string command = "cmd.exe /c ping -n 10 127.0.0.1";
+            Assert::IsTrue(CreateProcessA(nullptr, command.data(), nullptr, nullptr, FALSE,
+                CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process));
+            struct ChildProcess {
+                PROCESS_INFORMATION& process;
+                ~ChildProcess() {
+                    if (process.hProcess) {
+                        TerminateProcess(process.hProcess, 0);
+                        CloseHandle(process.hProcess);
+                    }
+                    if (process.hThread) {
+                        CloseHandle(process.hThread);
+                    }
+                }
+            } child{ process };
+
+            g_ProcessResolver.SetTargetNames({ "cmd.exe" });
+            g_ProcessResolver.RefreshTargetMatching();
+
+            Assert::IsTrue(g_ProcessResolver.containsObject(process.dwProcessId));
+            Process* target = g_ProcessResolver.getObject(process.dwProcessId);
+            Assert::IsNotNull(target);
+            Assert::IsTrue(target->observe);
+        }
+
     };
 }
