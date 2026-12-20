@@ -126,12 +126,8 @@ static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
 
 static DWORD64 WINAPI GetStackModuleBase(HANDLE process, DWORD64 address) {
     (void)process;
-    HMODULE module = nullptr;
-    if (!GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            reinterpret_cast<LPCWSTR>(address), &module)) {
-        return 0;
-    }
-    return reinterpret_cast<DWORD64>(module);
+    DWORD64 imageBase = 0;
+    return RtlLookupFunctionEntry(address, &imageBase, nullptr) ? imageBase : 0;
 }
 
 void doInitSym(HANDLE hProcess) {
