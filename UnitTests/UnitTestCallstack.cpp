@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../RedEdrDll/dllhelper.h"
+#include "json.hpp"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -140,6 +141,20 @@ namespace UnitTests {
             Assert::IsTrue(localReadState.functionTableOk, L"unwind data must come from the OS function table");
             Assert::IsTrue(localReadState.moduleBaseOk, L"module bases must come from the loaded module");
             Assert::AreEqual("\"callstack\":[]", buffer);
+        }
+
+        TEST_METHOD(CallstackCapturesRealFrames) {
+            IsSymInitialized = FALSE;
+            HooksInitialized = TRUE;
+            SetStackWalk64ForTest(nullptr);
+            char buffer[8192] = {};
+            LogMyStackTrace(buffer, sizeof(buffer));
+            const auto stack = nlohmann::json::parse(buffer);
+            Assert::IsTrue(stack["callstack"].is_array());
+            Assert::IsFalse(stack["callstack"].empty());
+            Assert::IsTrue(stack["callstack"][0]["addr"].get<uint64_t>() != 0);
+            SymCleanup(GetCurrentProcess());
+            IsSymInitialized = FALSE;
         }
     };
 }

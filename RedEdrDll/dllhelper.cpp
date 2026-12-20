@@ -79,6 +79,61 @@ void SetStackWalk64ForTest(StackWalk64Function walker) {
 }
 #endif
 
+static BOOL WINAPI ReadStackMemory(HANDLE process, DWORD64 address, PVOID buffer, DWORD size, LPDWORD bytesRead) {
+    if (bytesRead) {
+        *bytesRead = 0;
+    }
+    if (process != GetCurrentProcess()) {
+        SIZE_T read = 0;
+        const BOOL result = ReadProcessMemory(process, reinterpret_cast<LPCVOID>(address), buffer, size, &read);
+        if (bytesRead) {
+            *bytesRead = static_cast<DWORD>(read);
+        }
+        return result;
+    }
+    if (!buffer && size != 0) {
+        return FALSE;
+    }
+    if (size == 0) {
+        return TRUE;
+    }
+
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (VirtualQuery(reinterpret_cast<LPCVOID>(address), &mbi, sizeof(mbi)) != sizeof(mbi) ||
+        mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) {
+        return FALSE;
+    }
+    const uintptr_t offset = static_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+    if (offset > mbi.RegionSize || size > mbi.RegionSize - offset) {
+        return FALSE;
+    }
+    __try {
+        memcpy(buffer, reinterpret_cast<const void*>(static_cast<uintptr_t>(address)), size);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        return FALSE;
+    }
+    if (bytesRead) {
+        *bytesRead = size;
+    }
+    return TRUE;
+}
+
+static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
+    (void)process;
+    return reinterpret_cast<PVOID>(RtlLookupFunctionEntry(address, nullptr, nullptr));
+}
+
+static DWORD64 WINAPI GetStackModuleBase(HANDLE process, DWORD64 address) {
+    (void)process;
+    HMODULE module = nullptr;
+    if (!GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(address), &module)) {
+        return 0;
+    }
+    return reinterpret_cast<DWORD64>(module);
+}
+
 void doInitSym(HANDLE hProcess) {
     // First thread gonna do the shit. 
     // All others gonna wait.
@@ -88,7 +143,7 @@ void doInitSym(HANDLE hProcess) {
     // is doing (disable hooking output)
     HooksInitialized = FALSE;
 
-    SymInitialize(hProcess, NULL, TRUE);
+    SymInitialize(hProcess, NULL, FALSE);
 
     // Re-enable hooking output
     HooksInitialized = TRUE;
@@ -140,7 +195,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     SIZE_T returnLength = 0;
     int didWalk = 0;
     while (g_StackWalk64(machineType, hProcess, hThread, &stackFrame, &context,
-        NULL, NULL, NULL, NULL))
+        ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL))
     {
         DWORD64 address = stackFrame.AddrPC.Offset;
         size_t w = 0;
