@@ -140,9 +140,9 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
         w = sprintf_s(buf, buf_size, "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
             n, 
             address, 
-            processAddrInfoRet.base_addr,
-            processAddrInfoRet.region_size, 
-            processAddrInfoRet.stateStr.c_str(),
+            (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,
+            processAddrInfoRet.region_size,
+            processAddrInfoRet.state,
             processAddrInfoRet.protectStr.c_str(),
             processAddrInfoRet.typeStr.c_str());
         if (w == 0) {

@@ -146,12 +146,19 @@ void EventProcessor::AnalyzeEventJson(nlohmann::json& j) {
         // Stats (for UI)
         EventStats(j);
 
-		// etw_pid is typically the source process of the event
+		// Resolve the source process for ETW and injected-DLL events.
+        DWORD eventPid = 0;
         if (j.contains("etw_pid") && !j["etw_pid"].is_null()) {
-            Process* process = g_ProcessResolver.getObject(j["etw_pid"].get<DWORD>());
+            eventPid = j["etw_pid"].get<DWORD>();
+        }
+        else if (j["type"] == "dll" && j.contains("pid") && !j["pid"].is_null()) {
+            eventPid = j["pid"].get<DWORD>();
+        }
+        if (eventPid != 0) {
+            Process* process = g_ProcessResolver.getObject(eventPid);
             if (process == nullptr) {
                 // Should not happen
-                LOG_A(LOG_WARNING, "EventProcessor: Failed to get process object for pid %lu", j["etw_pid"].get<DWORD>());
+                LOG_A(LOG_WARNING, "EventProcessor: Failed to get process object for pid %lu", eventPid);
                 return;
             }
 

@@ -354,8 +354,10 @@ powershell -ExecutionPolicy Bypass -File C:\RedEdr\Server2019SmokeTest.ps1 -Mode
 ```
 
 `BUG-REDEDR-WIN2019` checks the driver service, kernel callbacks for a newly
-created Notepad process, and `Nt*` DLL events with call stacks. Results are
-written to `RedEdr-BUG-REDEDR-WIN2019-<mode>.json` in the temporary directory.
+created Notepad process, and `Nt*` DLL events with call stacks. The hook case
+also checks `BUG-REDEDR-CALLSTACK-DETAIL`: module names, nonzero page addresses,
+committed memory states, protection flags and region types. Results are written
+to `RedEdr-BUG-REDEDR-WIN2019-<mode>.json` in the temporary directory.
 
 
 ## Further reading

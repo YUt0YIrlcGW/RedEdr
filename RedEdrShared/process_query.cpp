@@ -405,7 +405,8 @@ std::vector<ModuleSection> EnumerateModuleSections(HANDLE hProcess, LPVOID modul
 ProcessAddrInfoRet ProcessAddrInfo(HANDLE hProcess, PVOID address) {
     ProcessAddrInfoRet processAddrInfoRet = {}; // Initialize all fields
     
-    if (!hProcess || hProcess == INVALID_HANDLE_VALUE) {
+    // GetCurrentProcess() returns a valid pseudo-handle for this query.
+    if (hProcess == NULL) {
         LOG_A(LOG_ERROR, "ProcessAddrInfo: Invalid process handle");
         return processAddrInfoRet;
     }
