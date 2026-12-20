@@ -73,6 +73,7 @@ NTSTATUS MyDriverDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 
             RtlZeroMemory(g_Settings.target, sizeof(g_Settings.target));
             wcscpy_s(g_Settings.target, TARGET_WSTR_LEN, data->filename);
+            RefreshProcessTargets(g_Settings.target);
 
             if (!IsUserspacePipeConnected()) {
                 int ret = ConnectUserspacePipe();

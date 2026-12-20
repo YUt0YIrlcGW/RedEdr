@@ -342,17 +342,17 @@ void CreateProcessNotifyRoutine(PEPROCESS process, HANDLE pid, PPS_CREATE_NOTIFY
     KeQuerySystemTime(&systemTime);
 
     PPROCESS_INFO processInfo = LookupProcessInfo(pid);
+    PUNICODE_STRING processName = NULL;
+    PUNICODE_STRING parent_processName = NULL;
+
+    SeLocateProcessImageName(process, &processName);
+
+    PEPROCESS parent_process = NULL;
+    if (NT_SUCCESS(PsLookupProcessByProcessId(createInfo->ParentProcessId, &parent_process))) {
+        SeLocateProcessImageName(parent_process, &parent_processName);
+    }
+
     if (processInfo == NULL) {
-        PUNICODE_STRING processName = NULL;
-        PUNICODE_STRING parent_processName = NULL;
-
-        SeLocateProcessImageName(process, &processName);
-
-        PEPROCESS parent_process = NULL;
-        if (NT_SUCCESS(PsLookupProcessByProcessId(createInfo->ParentProcessId, &parent_process))) {
-            SeLocateProcessImageName(parent_process, &parent_processName);
-        }
-
         //LOG_A(LOG_INFO, "Process %wZ created", processName);
         //LOG_A(LOG_INFO, "            PID: %d", pid);
         //LOG_A(LOG_INFO, "            Created by: %wZ", parent_processName);
@@ -388,12 +388,20 @@ void CreateProcessNotifyRoutine(PEPROCESS process, HANDLE pid, PPS_CREATE_NOTIFY
         //    pid, processInfo->observe);
 
         AddProcessInfo(pid, processInfo);
-
-        // Release kernel object references and pool allocations from SeLocateProcessImageName
-        if (processName) ExFreePool(processName);
-        if (parent_processName) ExFreePool(parent_processName);
-        if (parent_process) ObDereferenceObject(parent_process);
+    } else {
+        processInfo->name[0] = L'\0';
+        processInfo->parent_name[0] = L'\0';
+        Unicodestring2wcharAlloc(processName, processInfo->name, PROC_NAME_LEN);
+        Unicodestring2wcharAlloc(parent_processName, processInfo->parent_name, PROC_NAME_LEN);
+        processInfo->ppid = createInfo->ParentProcessId;
+        PrepareProcessForCreation(processInfo, g_Settings.target, &g_Settings.trace_pid);
     }
+
+    // Release kernel object references and pool allocations from SeLocateProcessImageName
+    if (processName) ExFreePool(processName);
+    if (parent_processName) ExFreePool(parent_processName);
+    if (parent_process) ObDereferenceObject(parent_process);
+}
 
     if (g_Settings.enable_logging && processInfo->observe) {
         char processName[PROC_NAME_LEN];

@@ -31,6 +31,7 @@ typedef struct _HASH_ENTRY {
 NTSTATUS InitializeHashTable();
 NTSTATUS AddProcessInfo(HANDLE ProcessId, PPROCESS_INFO ProcessInfo);
 PPROCESS_INFO LookupProcessInfo(HANDLE ProcessId);
+void RefreshProcessTargets(PCWSTR target);
 NTSTATUS RemoveProcessInfo(HANDLE ProcessId);
 VOID FreeHashTable();
 ULONG HashFunction(HANDLE ProcessId);

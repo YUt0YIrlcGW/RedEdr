@@ -2,6 +2,7 @@
 #include <ntddk.h>
 
 #include "hashcache.h"
+#include "process_target.h"
 
 
 PHASH_ENTRY HashTable[HASH_TABLE_SIZE];
@@ -62,6 +63,21 @@ PPROCESS_INFO LookupProcessInfo(HANDLE ProcessId)
 
     KeReleaseSpinLock(&HashTableLock, oldIrql);
     return NULL;
+}
+
+
+void RefreshProcessTargets(PCWSTR target)
+{
+    KIRQL oldIrql;
+    KeAcquireSpinLock(&HashTableLock, &oldIrql);
+
+    for (ULONG index = 0; index < HASH_TABLE_SIZE; ++index) {
+        for (PHASH_ENTRY entry = HashTable[index]; entry; entry = entry->Next) {
+            RefreshProcessTarget(entry->ProcessInfo, target);
+        }
+    }
+
+    KeReleaseSpinLock(&HashTableLock, oldIrql);
 }
 
 

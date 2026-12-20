@@ -22,11 +22,10 @@ static __inline void PrepareProcessForCreation(PPROCESS_INFO process, const wcha
     if (!process) {
         return;
     }
-    if (ProcessTargetMatches(process->name, target)) {
-        process->observe = 1;
-        if (tracePid) {
-            *tracePid = process->ProcessId;
-        }
+    InterlockedExchange(&process->injected, 0);
+    process->observe = ProcessTargetMatches(process->name, target);
+    if (process->observe && tracePid) {
+        *tracePid = process->ProcessId;
     }
 }
 
@@ -34,7 +33,5 @@ static __inline void RefreshProcessTarget(PPROCESS_INFO process, const wchar_t* 
     if (!process) {
         return;
     }
-    if (ProcessTargetMatches(process->name, target)) {
-        process->observe = 1;
-    }
+    process->observe = ProcessTargetMatches(process->name, target);
 }
