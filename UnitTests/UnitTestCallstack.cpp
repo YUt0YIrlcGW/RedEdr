@@ -153,7 +153,7 @@ namespace UnitTests {
             const size_t written = LogMyStackTrace(buffer, sizeof(buffer));
             Logger::WriteMessage(std::to_string(written).c_str());
             Logger::WriteMessage(buffer);
-            const auto stack = nlohmann::json::parse(buffer);
+            const auto stack = nlohmann::json::parse("{" + std::string(buffer) + "}");
             Assert::IsTrue(stack["callstack"].is_array());
             Assert::IsFalse(stack["callstack"].empty());
             Assert::IsTrue(stack["callstack"][0]["addr"].get<uint64_t>() != 0);
