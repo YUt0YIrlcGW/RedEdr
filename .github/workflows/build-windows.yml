@@ -75,15 +75,17 @@ jobs:
           & $env:VSTEST x64\Debug\UnitTests.dll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Repeat callstack regressions in a seeded random order
+      - name: Repeat hook and target regressions in a seeded random order
         shell: pwsh
         run: |
           $names = @(
             'UnitTests.CallstackTest.CallstackSerializesConcurrentDbgHelpCalls',
-            'UnitTests.CallstackTest.CallstackDoesNotReenterDbgHelp'
+            'UnitTests.CallstackTest.CallstackDoesNotReenterDbgHelp',
+            'UnitTests.ProcessTargetTest.ReusedPidStartsWithEmptyInjectionState',
+            'UnitTests.ProcessTargetTest.TargetRefreshClearsPreviousObservation'
           )
           $random = [Random]::new(20261220)
-          $order = 0..11 | Sort-Object { $random.Next() }
+          $order = 0..23 | Sort-Object { $random.Next() }
           Write-Host "Callstack regression order: $($order -join ',')"
           foreach ($index in $order) {
             $test = $names[$index % $names.Count]

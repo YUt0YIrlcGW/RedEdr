@@ -6,6 +6,7 @@
 #include "kapcinjector.h"
 #include "kcallbacks.h"
 #include "hashcache.h"
+#include "process_target.h"
 #include "settings.h"
 #include "utils.h"
 #include "../Shared/common.h"
@@ -376,13 +377,7 @@ void CreateProcessNotifyRoutine(PEPROCESS process, HANDLE pid, PPS_CREATE_NOTIFY
         Unicodestring2wcharAlloc(parent_processName, processInfo->parent_name, PROC_NAME_LEN);
         processInfo->observe = 0;
 
-        // Search in the unicode atm
-        if (wcslen(g_Settings.target) > 0) {
-            if (IsSubstringInUnicodeString(processName, g_Settings.target)) {
-                processInfo->observe = 1;
-                g_Settings.trace_pid = pid;
-            }
-        }
+        PrepareProcessForCreation(processInfo, g_Settings.target, &g_Settings.trace_pid);
         // Check for children
         // TODO support grandchildren?
         // TODO use the other pid/ppid to make it more robust against PPID spoofing?

@@ -36,6 +36,9 @@
     <ClCompile Include="UnitTestCallstack.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="UnitTestProcessTarget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\RedEdrDll\dllhelper.cpp">
       <Filter>Source Files\existing</Filter>
     </ClCompile>
