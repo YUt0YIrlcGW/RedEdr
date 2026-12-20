@@ -6,6 +6,9 @@ on:
     paths:
       - 'RedEdrDriver/**'
       - 'RedEdrDll/**'
+      - 'RedEdr/**'
+      - 'RedEdrShared/**'
+      - 'UnitTests/**'
       - 'README.md'
       - '.github/workflows/build-windows.yml'
 

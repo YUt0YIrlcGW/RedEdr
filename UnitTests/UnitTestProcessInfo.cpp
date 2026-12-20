@@ -141,5 +141,20 @@ namespace UnitTests
             Assert::IsNotNull(p);
             Assert::IsFalse(p->observe);
         }
+        // BUG-REDEDR-CALLSTACK-DETAIL
+        TEST_METHOD(ProcessAddrInfoAcceptsCurrentProcessPseudoHandle)
+        {
+            Assert::IsTrue(InitProcessQuery() == TRUE);
+            HMODULE module = GetModuleHandle(L"kernel32.dll");
+            Assert::IsTrue(module != NULL);
+
+            ProcessAddrInfoRet info = ProcessAddrInfo(GetCurrentProcess(), module);
+            Assert::IsTrue(info.base_addr != NULL);
+            Assert::AreEqual(reinterpret_cast<uint64_t>(module), reinterpret_cast<uint64_t>(info.base_addr));
+            Assert::AreEqual((DWORD)MEM_COMMIT, info.state);
+            Assert::AreEqual((DWORD)MEM_IMAGE, info.type);
+            Assert::IsFalse(info.protectStr.empty());
+            Assert::IsFalse(info.typeStr.empty());
+        }
     };
 }

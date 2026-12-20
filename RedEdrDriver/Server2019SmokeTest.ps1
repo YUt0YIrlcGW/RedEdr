@@ -62,7 +62,11 @@ try {
         $kernelEvents = @($events | Where-Object { $_.type -eq 'kernel' -and [int64]$_.pid -eq $targetProcess.Id })
         $hookEvents = @($events | Where-Object {
             $_.type -eq 'dll' -and [int64]$_.pid -eq $targetProcess.Id -and
-            $_.func -like 'Nt*' -and $null -ne $_.callstack -and $_.callstack.Count -gt 0
+            $_.func -like 'Nt*' -and $null -ne $_.callstack -and $_.callstack.Count -gt 0 -and
+            @($_.callstack | Where-Object { $_.addr_info }).Count -gt 0 -and
+            @($_.callstack | Where-Object {
+                $_.state -ne 4096 -or $_.page_addr -eq 0 -or $_.size -eq 0 -or -not $_.protect -or -not $_.type
+            }).Count -eq 0
         })
     } while (($kernelEvents.Count -eq 0 -or ($Mode -eq 'hook' -and $hookEvents.Count -eq 0)) -and [DateTime]::UtcNow -lt $deadline)
 
