@@ -142,7 +142,7 @@ void EventProcessor::LogInitialProcessInfo(Process *process) {
 void EventProcessor::AnalyzeEventJson(nlohmann::json& j) {
     std::lock_guard<std::mutex> lock(output_mutex);
     try {
-        j["id"] = event_count + 1;
+        j["id"] = journal_records;
         j["trace_id"] = trace_id;
 
         // Sanity checks
@@ -234,7 +234,9 @@ void EventProcessor::AnalyzeEventJson(nlohmann::json& j) {
         PrintEvent(j);
 
         AppendToJournal(j);
-        event_count++;
+        if (j["type"] != "meta") {
+            event_count++;
+        }
     }
     catch (const nlohmann::json::exception& e) {
         LOG_A(LOG_ERROR, "JSON error in AnalyzeEventJson: %s", e.what());

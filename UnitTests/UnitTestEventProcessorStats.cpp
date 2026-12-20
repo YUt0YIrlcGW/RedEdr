@@ -37,6 +37,20 @@ namespace UnitTests
             g_EventAggregator.ResetData();
         }
 
+        TEST_METHOD(BugRededrStatsExcludesMetadata) {
+            EventProcessor processor;
+            processor.init();
+            nlohmann::json metadata = {{"type", "meta"}, {"event", "ppl_start"}};
+            processor.AnalyzeEventJson(metadata);
+            Assert::AreEqual(0, processor.GetStats()["events_count"].get<int>());
+            Assert::AreEqual(1, metadata["id"].get<int>());
+            nlohmann::json event = {{"type", "kernel"}};
+            processor.AnalyzeEventJson(event);
+            Assert::AreEqual(1, processor.GetStats()["events_count"].get<int>());
+            Assert::AreEqual(2, event["id"].get<int>());
+            Assert::AreEqual(static_cast<size_t>(3), nlohmann::json::parse(processor.GetAllAsJson()).size());
+        }
+
         TEST_METHOD(BugRededrJournalRetainsLargeHistory) {
             bool old_hide_full_output = g_Config.hide_full_output;
             g_Config.hide_full_output = true;
