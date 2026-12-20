@@ -4,6 +4,8 @@
 #include <vector>
 #include <string>
 #include <mutex>
+#include <fstream>
+#include <utility>
 
 #include "json.hpp"
 #include "myprocess.h"
@@ -17,6 +19,8 @@ public:
 	void AnalyzeNewEvents(std::vector<std::string> events);
 	void SaveToFile();
 	std::string GetAllAsJson();
+	void WriteEventsAsJson(std::ostream& output);
+	std::pair<std::string, std::streamoff> GetJournalSnapshot();
 	nlohmann::json GetStats();
 	void ResetData();
 	void EventStats(nlohmann::json& j);
@@ -32,9 +36,12 @@ public:
 
 private:
 	void GenerateNewTraceId();
+	void AppendToJournal(const nlohmann::json& j);
 
-	std::vector<nlohmann::json> json_entries;
 	std::mutex output_mutex;
+	std::ofstream journal;
+	std::string journal_path;
+	size_t journal_records = 0;
 	size_t trace_id = 0;
 	size_t event_count = 0;
 };

@@ -1,7 +1,10 @@
 #include <iostream>
 #include <vector>
+#include <algorithm>
 #include <atomic>
 #include <sstream>
+#include <fstream>
+#include <memory>
 #include <windows.h>
 
 #include "httplib.h" // Needs to be on top?
@@ -190,7 +193,33 @@ DWORD WINAPI WebserverThread(LPVOID param) {
             ]
         */
         try {
-            res.set_content(g_EventProcessor.GetAllAsJson(), "application/json");
+            auto snapshot = g_EventProcessor.GetJournalSnapshot();
+            auto input = std::make_shared<std::ifstream>(snapshot.first, std::ios::binary);
+            if (!*input) {
+                res.status = 500;
+                res.set_content("Internal server error", "text/plain");
+                return;
+            }
+            size_t journal_size = static_cast<size_t>(snapshot.second);
+            res.set_content_provider(journal_size + 1, "application/json",
+                [snapshot, input, journal_size](size_t offset, size_t length, httplib::DataSink& sink) {
+                    if (offset < journal_size) {
+                        size_t count = std::min(length, journal_size - offset);
+                        std::vector<char> buffer(count);
+                        input->clear();
+                        input->seekg(static_cast<std::streamoff>(offset));
+                        input->read(buffer.data(), static_cast<std::streamsize>(count));
+                        if (input->gcount() != static_cast<std::streamsize>(count)) {
+                            return false;
+                        }
+                        sink.write(buffer.data(), count);
+                    }
+                    else if (offset == journal_size) {
+                        sink.write("]", 1);
+                    }
+                    return true;
+                },
+                [input](bool) {});
         } catch (const std::exception& e) {
             LOG_A(LOG_ERROR, "Error getting events: %s", e.what());
             res.status = 500;

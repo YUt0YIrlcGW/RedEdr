@@ -35,5 +35,27 @@ namespace UnitTests
             Assert::AreEqual(processed, after["events_count"].get<size_t>());
             g_EventAggregator.ResetData();
         }
+
+        TEST_METHOD(BugRededrJournalRetainsLargeHistory) {
+            bool old_hide_full_output = g_Config.hide_full_output;
+            g_Config.hide_full_output = true;
+            EventProcessor processor;
+            processor.init();
+            for (int index = 0; index < 1024; index++) {
+                nlohmann::json event = {{"type", "kernel"}, {"index", index}, {"detail", std::string(1024, 'x')}};
+                processor.AnalyzeEventJson(event);
+            }
+            auto snapshot = processor.GetJournalSnapshot();
+            Assert::AreEqual(1024, processor.GetStats()["events_count"].get<int>());
+            Assert::IsTrue(snapshot.second > 1024 * 1024);
+            nlohmann::json events = nlohmann::json::parse(processor.GetAllAsJson());
+            Assert::AreEqual(static_cast<size_t>(1025), events.size());
+            processor.ResetData();
+            Assert::AreEqual(0, processor.GetStats()["events_count"].get<int>());
+            Assert::AreEqual(static_cast<size_t>(1), nlohmann::json::parse(processor.GetAllAsJson()).size());
+            std::ifstream previous(snapshot.first, std::ios::binary);
+            Assert::IsTrue(previous.good());
+            g_Config.hide_full_output = old_hide_full_output;
+        }
     };
 }

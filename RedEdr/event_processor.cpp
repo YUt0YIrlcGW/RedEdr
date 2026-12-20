@@ -1,6 +1,9 @@
 #include <iostream>
 #include <sstream>
 #include <vector>
+#include <algorithm>
+#include <fstream>
+#include <stdexcept>
 
 #include "process_resolver.h"
 #include "process_query.h"
@@ -14,7 +17,7 @@
 
 /* event_processor.c: Gets new events from EventAggregator and processes them
  *   Keeps stats
- *   Keeps copy of all events
+ *   Journals all events to disk
  *   Augments events with additional information
  *   Query process for more information
  */
@@ -28,14 +31,25 @@ EventProcessor::EventProcessor() {
 }
 
 void EventProcessor::init() {
-    json_entries.clear();
-
+    if (journal.is_open()) {
+        journal.close();
+    }
+    journal_records = 0;
 	num_kernel = 0;
 	num_etw = 0;
 	num_etwti = 0;
 	num_dll = 0;
     event_count = 0;
     GenerateNewTraceId();
+    CreateDirectoryA("C:\\RedEdr", NULL);
+    CreateDirectoryA("C:\\RedEdr\\Data", NULL);
+    journal_path = "C:\\RedEdr\\Data\\trace_" + get_time_for_file() + "_" + std::to_string(trace_id) + ".events.json.part";
+    journal.open(journal_path, std::ios::binary | std::ios::trunc);
+    journal.put('[');
+    journal.flush();
+    if (!journal) {
+        throw std::runtime_error("EventProcessor: cannot open event journal: " + journal_path);
+    }
 
     // Add meta data
 	nlohmann::json j;
@@ -54,7 +68,19 @@ void EventProcessor::init() {
 	j["do_antimalwareengine"] = g_Config.do_antimalwareengine;
 	    
 	j["targets"] = g_Config.targetProcessNames;
-    json_entries.push_back(j);
+    AppendToJournal(j);
+}
+
+void EventProcessor::AppendToJournal(const nlohmann::json& j) {
+    if (journal_records != 0) {
+        journal.put(',');
+    }
+    journal << j.dump();
+    journal.flush();
+    if (!journal) {
+        throw std::runtime_error("EventProcessor: cannot append event journal: " + journal_path);
+    }
+    journal_records++;
 }
 
 
@@ -116,7 +142,7 @@ void EventProcessor::LogInitialProcessInfo(Process *process) {
 void EventProcessor::AnalyzeEventJson(nlohmann::json& j) {
     std::lock_guard<std::mutex> lock(output_mutex);
     try {
-        j["id"] = json_entries.size();
+        j["id"] = event_count + 1;
         j["trace_id"] = trace_id;
 
         // Sanity checks
@@ -207,8 +233,7 @@ void EventProcessor::AnalyzeEventJson(nlohmann::json& j) {
         // Print Event
         PrintEvent(j);
 
-        // Has to be at the end as we dont store reference
-        json_entries.push_back(j);
+        AppendToJournal(j);
         event_count++;
     }
     catch (const nlohmann::json::exception& e) {
@@ -299,8 +324,45 @@ void EventProcessor::GenerateNewTraceId() {
 
 
 std::string EventProcessor::GetAllAsJson() {
+    std::ostringstream output;
+    WriteEventsAsJson(output);
+    return output.str();
+}
+
+std::pair<std::string, std::streamoff> EventProcessor::GetJournalSnapshot() {
     std::lock_guard<std::mutex> lock(output_mutex);
-    return nlohmann::json(json_entries).dump();
+    journal.flush();
+    if (!journal) {
+        throw std::runtime_error("EventProcessor: event journal is not writable");
+    }
+    std::streamoff size = journal.tellp();
+    if (size < 0) {
+        throw std::runtime_error("EventProcessor: cannot determine event journal size");
+    }
+    return {journal_path, size};
+}
+
+void EventProcessor::WriteEventsAsJson(std::ostream& output) {
+    auto snapshot = GetJournalSnapshot();
+    std::ifstream input(snapshot.first, std::ios::binary);
+    if (!input) {
+        throw std::runtime_error("EventProcessor: cannot read event journal: " + snapshot.first);
+    }
+    std::streamoff remaining = snapshot.second;
+    char buffer[64 * 1024];
+    while (remaining > 0) {
+        std::streamsize count = static_cast<std::streamsize>(std::min<std::streamoff>(remaining, sizeof(buffer)));
+        input.read(buffer, count);
+        if (input.gcount() != count) {
+            throw std::runtime_error("EventProcessor: truncated event journal read");
+        }
+        output.write(buffer, count);
+        remaining -= count;
+    }
+    output.put(']');
+    if (!output) {
+        throw std::runtime_error("EventProcessor: cannot write event JSON");
+    }
 }
 
 nlohmann::json EventProcessor::GetStats() {
@@ -317,9 +379,12 @@ nlohmann::json EventProcessor::GetStats() {
 
 void EventProcessor::SaveToFile() {
     try {
-        std::string data = GetAllAsJson();
         std::string filename = "C:\\RedEdr\\Data\\" + get_time_for_file() + ".events.json";
-        write_file(filename, data);
+        std::ofstream output(filename, std::ios::binary | std::ios::trunc);
+        if (!output) {
+            throw std::runtime_error("cannot open destination");
+        }
+        WriteEventsAsJson(output);
         LOG_A(LOG_INFO, "EventProcessor: Saved events to %s", filename.c_str());
     }
     catch (const std::exception& e) {
