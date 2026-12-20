@@ -99,7 +99,7 @@ jobs:
               throw "Driver signature does not match the CI certificate: $($signature.StatusMessage)"
             }
             Copy-Item C:\RedEdr\RedEdrDriver.sys $artifactDir
-            Copy-Item C:\RedEdr\RedEdrDriver\RedEdrDriver.pdb $artifactDir
+            Copy-Item C:\RedEdr\RedEdrDriver.pdb $artifactDir
             Copy-Item C:\RedEdr\RedEdr.exe $artifactDir
             Copy-Item C:\RedEdr\RedEdrDll.dll $artifactDir
             Copy-Item RedEdrDriver\RedEdrDriver.inf $artifactDir
