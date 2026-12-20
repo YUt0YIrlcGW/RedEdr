@@ -114,6 +114,7 @@ void EventProcessor::LogInitialProcessInfo(Process *process) {
 
 
 void EventProcessor::AnalyzeEventJson(nlohmann::json& j) {
+    std::lock_guard<std::mutex> lock(output_mutex);
     try {
         j["id"] = json_entries.size();
         j["trace_id"] = trace_id;
@@ -287,6 +288,7 @@ void EventProcessor::EventStats(nlohmann::json& j) {
 
 
 void EventProcessor::ResetData() {
+    std::lock_guard<std::mutex> lock(output_mutex);
     init();
 }
 
@@ -297,7 +299,19 @@ void EventProcessor::GenerateNewTraceId() {
 
 
 std::string EventProcessor::GetAllAsJson() {
+    std::lock_guard<std::mutex> lock(output_mutex);
     return nlohmann::json(json_entries).dump();
+}
+
+nlohmann::json EventProcessor::GetStats() {
+    std::lock_guard<std::mutex> lock(output_mutex);
+    return {
+        {"events_count", event_count},
+        {"num_kernel", num_kernel},
+        {"num_etw", num_etw},
+        {"num_etwti", num_etwti},
+        {"num_dll", num_dll}
+    };
 }
 
 

@@ -24,6 +24,9 @@
     <ClCompile Include="UnitTestEventProducer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="UnitTestEventProcessorStats.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="UnitTestProcessInfo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

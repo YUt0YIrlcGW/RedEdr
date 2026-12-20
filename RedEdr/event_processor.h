@@ -17,6 +17,7 @@ public:
 	void AnalyzeNewEvents(std::vector<std::string> events);
 	void SaveToFile();
 	std::string GetAllAsJson();
+	nlohmann::json GetStats();
 	void ResetData();
 	void EventStats(nlohmann::json& j);
 

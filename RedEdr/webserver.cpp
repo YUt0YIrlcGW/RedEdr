@@ -155,14 +155,8 @@ DWORD WINAPI WebserverThread(LPVOID param) {
         g_EventProcessor.SaveToFile();
     });
     svr.Get("/api/stats", [](const httplib::Request&, httplib::Response& res) {
-        nlohmann::json stats = {
-            {"events_count", g_EventAggregator.GetCount()},
-            {"num_kernel", g_EventProcessor.num_kernel},
-            {"num_etw", g_EventProcessor.num_etw},
-            {"num_etwti", g_EventProcessor.num_etwti},
-            {"num_dll", g_EventProcessor.num_dll},
-            {"num_process_cache", g_ProcessResolver.GetCacheCount()}
-        };
+        nlohmann::json stats = g_EventProcessor.GetStats();
+        stats["num_process_cache"] = g_ProcessResolver.GetCacheCount();
         res.set_content(stats.dump(), "application/json; charset=UTF-8");
     });
     svr.Get("/api/version", [](const httplib::Request&, httplib::Response& res) {
