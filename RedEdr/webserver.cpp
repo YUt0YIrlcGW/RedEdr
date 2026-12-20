@@ -173,7 +173,7 @@ DWORD WINAPI WebserverThread(LPVOID param) {
     });
 
     // Provide Logs
-    svr.Get("/api/logs/rededr", [](const httplib::Request&, httplib::Response& res) {
+    svr.Get("/api/logs/rededr", [](const httplib::Request& req, httplib::Response& res) {
         // Arry of Dicts
         // Like:
         /*
