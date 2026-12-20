@@ -89,8 +89,12 @@ jobs:
           Write-Host "Callstack regression order: $($order -join ',')"
           foreach ($index in $order) {
             $test = $names[$index % $names.Count]
-            & $env:VSTEST x64\Debug\UnitTests.dll "/Tests:$test"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $output = & $env:VSTEST x64\Debug\UnitTests.dll "/TestCaseFilter:FullyQualifiedName~$test" | Out-String
+            Write-Host $output
+            if ($LASTEXITCODE -ne 0 -or $output -notmatch 'Total tests:\s*1\b') {
+              Write-Error $output
+              exit 1
+            }
           }
 
       - name: Check driver imports
