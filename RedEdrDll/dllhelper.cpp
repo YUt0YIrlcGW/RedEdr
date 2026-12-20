@@ -68,6 +68,9 @@ extern BOOL HooksInitialized;
 BOOL IsSymInitialized = FALSE;
 
 std::mutex InitSymMtx;
+// DbgHelp is single-threaded; symbol work from a hook can also reenter this capture.
+std::mutex StackWalkMtx;
+static thread_local bool InStackWalk = false;
 static StackWalk64Function g_StackWalk64 = StackWalk64;
 
 #ifdef _UNITTEST
@@ -93,6 +96,16 @@ void doInitSym(HANDLE hProcess) {
 
 
 size_t LogMyStackTrace(char* buf, size_t buf_size) {
+    if (InStackWalk) {
+        const char* empty = "\"callstack\":[]";
+        return strcat_s(buf, buf_size, empty) == 0 ? strlen(empty) : 0;
+    }
+    std::lock_guard<std::mutex> stackWalkLock(StackWalkMtx);
+    InStackWalk = true;
+    struct StackWalkExit {
+        ~StackWalkExit() { InStackWalk = false; }
+    } stackWalkExit;
+
     CONTEXT context;
     STACKFRAME64 stackFrame;
     DWORD machineType;
