@@ -141,6 +141,30 @@ namespace UnitTests
             Assert::IsNotNull(p);
             Assert::IsFalse(p->observe);
         }
+        // BUG-REDEDR-RESOLVER-IDENTITY / TC-REDEDR-RESOLVER-IDENTITY-01
+        TEST_METHOD(ReusedPidRefreshesCachedIdentity)
+        {
+            Assert::IsTrue(InitProcessQuery() == TRUE);
+            const DWORD pid = GetCurrentProcessId();
+            std::unique_ptr<Process> current(MakeProcess(pid, {}));
+            Assert::IsNotNull(current.get());
+            const std::string currentName = current->name;
+            Assert::IsFalse(currentName.empty());
+
+            ProcessResolver resolver;
+            resolver.SetTargetNames({ currentName });
+            auto stale = std::make_unique<Process>(pid);
+            stale->name = "stale-old.exe";
+            stale->augmented = TRUE;
+            resolver.SetProcessForTest(std::move(stale));
+
+            Process* resolved = resolver.getObject(pid);
+            Assert::IsNotNull(resolved);
+            Assert::AreEqual(currentName, resolved->name);
+            Assert::IsTrue(resolved->observe);
+            Assert::IsFalse(resolved->augmented.load());
+        }
+
         // BUG-REDEDR-CALLSTACK-DETAIL
         TEST_METHOD(ProcessAddrInfoAcceptsCurrentProcessPseudoHandle)
         {

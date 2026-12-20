@@ -98,6 +98,13 @@ Process* ProcessResolver::getObject(DWORD id) {
     return inserted_it->second.get();
 }
 
+#ifdef _UNITTEST
+void ProcessResolver::SetProcessForTest(std::unique_ptr<Process> process) {
+    std::lock_guard<std::mutex> lock(cache_mutex);
+    cache[process->id] = std::move(process);
+}
+#endif
+
 void ProcessResolver::removeObject(DWORD id) {
     std::lock_guard<std::mutex> lock(cache_mutex);
     cache.erase(id);

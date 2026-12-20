@@ -19,6 +19,9 @@ public:
     // addObject() removed: use getObject() which auto-creates, or insertProcess() for pre-built objects
     BOOL containsObject(DWORD pid);
     Process* getObject(DWORD id);
+#ifdef _UNITTEST
+    void SetProcessForTest(std::unique_ptr<Process> process);
+#endif
     void removeObject(DWORD id);
 
     void ResetData();

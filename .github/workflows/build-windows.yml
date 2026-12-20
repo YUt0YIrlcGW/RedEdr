@@ -82,7 +82,8 @@ jobs:
             'CallstackSerializesConcurrentDbgHelpCalls',
             'CallstackDoesNotReenterDbgHelp',
             'ReusedPidStartsWithEmptyInjectionState',
-            'TargetRefreshClearsPreviousObservation'
+            'TargetRefreshClearsPreviousObservation',
+            'ReusedPidRefreshesCachedIdentity'
           )
           $random = [Random]::new(20261220)
           $order = 0..23 | Sort-Object { $random.Next() }
