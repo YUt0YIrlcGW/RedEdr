@@ -19,7 +19,7 @@ namespace UnitTests {
             PrepareProcessForCreation(&process, L"cs45_p2p_release.exe", &tracePid);
 
             Assert::AreEqual(1, process.observe);
-            Assert::AreEqual(0L, process.injected);
+            Assert::AreEqual(0L, static_cast<LONG>(process.injected));
             Assert::AreEqual(reinterpret_cast<HANDLE>(42), tracePid);
         }
 
@@ -33,7 +33,7 @@ namespace UnitTests {
             RefreshProcessTarget(&process, L"cs45_p2p_release.exe");
 
             Assert::AreEqual(0, process.observe);
-            Assert::AreEqual(1L, process.injected);
+            Assert::AreEqual(1L, static_cast<LONG>(process.injected));
         }
 
         // BUG-REDEDR-TARGET-CACHE / TC-REDEDR-TARGET-CACHE-03
@@ -46,7 +46,7 @@ namespace UnitTests {
             RefreshProcessTarget(&process, L"cs45_p2p_release.exe");
 
             Assert::AreEqual(1, process.observe);
-            Assert::AreEqual(1L, process.injected);
+            Assert::AreEqual(1L, static_cast<LONG>(process.injected));
         }
     };
 }
