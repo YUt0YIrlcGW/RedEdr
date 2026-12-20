@@ -51,6 +51,32 @@ namespace {
         return FALSE;
     }
 
+    struct LocalReadState {
+        bool readOk = false;
+        bool functionTableOk = false;
+        bool moduleBaseOk = false;
+    } localReadState;
+
+    BOOL WINAPI CheckLocalReadCallbacks(DWORD, HANDLE, HANDLE, LPSTACKFRAME64, PVOID,
+        PREAD_PROCESS_MEMORY_ROUTINE64 readMemory, PFUNCTION_TABLE_ACCESS_ROUTINE64 functionTable,
+        PGET_MODULE_BASE_ROUTINE64 moduleBase, PTRANSLATE_ADDRESS_ROUTINE64) {
+        const uint64_t expected = 0x123456789abcdef0ULL;
+        uint64_t actual = 0;
+        DWORD bytes = 0;
+        localReadState.readOk = readMemory && readMemory(GetCurrentProcess(),
+            reinterpret_cast<DWORD64>(&expected), &actual, sizeof(actual), &bytes) &&
+            bytes == sizeof(actual) && actual == expected;
+        const auto address = reinterpret_cast<DWORD64>(&CheckLocalReadCallbacks);
+        localReadState.functionTableOk = functionTable && functionTable(GetCurrentProcess(), address) != nullptr;
+        HMODULE module = nullptr;
+        Assert::IsTrue(GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(address), &module));
+        localReadState.moduleBaseOk = moduleBase &&
+            moduleBase(GetCurrentProcess(), address) == reinterpret_cast<DWORD64>(module);
+        return FALSE;
+    }
+
     std::vector<std::string> RunWalks(StackWalk64Function walker, int count) {
         activeWalks = 0;
         maximumWalks = 0;
@@ -101,6 +127,19 @@ namespace UnitTests {
             Assert::AreEqual(1, calls.load());
             Assert::AreEqual("\"callstack\":[]", nested.c_str());
             Assert::AreEqual("\"callstack\":[]", results[0].c_str());
+        }
+
+        // BUG-SLEEPMASK-REDEDR-HOOK / TC-REDEDR-HOOK-STACK-03
+        TEST_METHOD(CallstackUsesBoundedLocalReadsAndUnwindQueries) {
+            IsSymInitialized = TRUE;
+            SetStackWalk64ForTest(CheckLocalReadCallbacks);
+            char buffer[256] = {};
+            LogMyStackTrace(buffer, sizeof(buffer));
+            SetStackWalk64ForTest(nullptr);
+            Assert::IsTrue(localReadState.readOk, L"stack reads must be bounded local memory reads");
+            Assert::IsTrue(localReadState.functionTableOk, L"unwind data must come from the OS function table");
+            Assert::IsTrue(localReadState.moduleBaseOk, L"module bases must come from the loaded module");
+            Assert::AreEqual("\"callstack\":[]", buffer);
         }
     };
 }
