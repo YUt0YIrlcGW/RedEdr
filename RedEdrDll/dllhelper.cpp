@@ -119,19 +119,90 @@ static BOOL WINAPI ReadStackMemory(HANDLE process, DWORD64 address, PVOID buffer
     return TRUE;
 }
 
-void doInitSym(HANDLE hProcess);
-
-static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
-    PVOID entry = SymFunctionTableAccess64(process, address);
-    if (!entry) {
-        doInitSym(process);
-        entry = SymFunctionTableAccess64(process, address);
+static DWORD64 WINAPI GetStackModuleBase(HANDLE process, DWORD64 address) {
+    if (process != GetCurrentProcess()) {
+        return SymGetModuleBase64(process, address);
     }
-    return entry;
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (VirtualQueryEx(process, reinterpret_cast<LPCVOID>(address), &mbi, sizeof(mbi)) != sizeof(mbi) ||
+        mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) {
+        return 0;
+    }
+    if (mbi.Type == MEM_IMAGE) {
+        return reinterpret_cast<DWORD64>(mbi.AllocationBase);
+    }
+    const DWORD protect = mbi.Protect & 0xFF;
+    if (protect != PAGE_EXECUTE && protect != PAGE_EXECUTE_READ &&
+        protect != PAGE_EXECUTE_READWRITE && protect != PAGE_EXECUTE_WRITECOPY) {
+        return 0;
+    }
+    DWORD64 imageBase = 0;
+    return RtlLookupFunctionEntry(address, &imageBase, nullptr) ? imageBase : 0;
 }
 
-static DWORD64 WINAPI GetStackModuleBase(HANDLE process, DWORD64 address) {
-    return SymGetModuleBase64(process, address);
+static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
+    if (process != GetCurrentProcess()) {
+        return SymFunctionTableAccess64(process, address);
+    }
+    const DWORD64 imageBase = GetStackModuleBase(process, address);
+    if (!imageBase) {
+        return nullptr;
+    }
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (VirtualQueryEx(process, reinterpret_cast<LPCVOID>(address), &mbi, sizeof(mbi)) != sizeof(mbi)) {
+        return nullptr;
+    }
+    if (mbi.Type != MEM_IMAGE) {
+        DWORD64 dynamicBase = 0;
+        return reinterpret_cast<PVOID>(RtlLookupFunctionEntry(address, &dynamicBase, nullptr));
+    }
+
+    IMAGE_DOS_HEADER dos = {};
+    if (!ReadStackMemory(process, imageBase, &dos, sizeof(dos), nullptr) ||
+        dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 || dos.e_lfanew > 1024 * 1024) {
+        return nullptr;
+    }
+    IMAGE_NT_HEADERS64 nt = {};
+    if (!ReadStackMemory(process, imageBase + dos.e_lfanew, &nt, sizeof(nt), nullptr) ||
+        nt.Signature != IMAGE_NT_SIGNATURE || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+        nt.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_EXCEPTION) {
+        return nullptr;
+    }
+    const IMAGE_DATA_DIRECTORY exception = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    const DWORD64 imageSize = nt.OptionalHeader.SizeOfImage;
+    const DWORD64 addressRva = address - imageBase;
+    if (addressRva >= imageSize || exception.Size < sizeof(RUNTIME_FUNCTION) ||
+        exception.Size % sizeof(RUNTIME_FUNCTION) != 0 || exception.VirtualAddress >= imageSize ||
+        exception.Size > imageSize - exception.VirtualAddress) {
+        return nullptr;
+    }
+
+    const DWORD count = exception.Size / sizeof(RUNTIME_FUNCTION);
+    DWORD low = 0;
+    DWORD high = count;
+    while (low < high) {
+        const DWORD middle = low + (high - low) / 2;
+        RUNTIME_FUNCTION entry = {};
+        if (!ReadStackMemory(process, imageBase + exception.VirtualAddress + middle * sizeof(entry),
+            &entry, sizeof(entry), nullptr)) {
+            return nullptr;
+        }
+        if (addressRva < entry.BeginAddress) {
+            high = middle;
+        }
+        else {
+            low = middle + 1;
+        }
+    }
+    if (low == 0) {
+        return nullptr;
+    }
+    static thread_local RUNTIME_FUNCTION result;
+    if (!ReadStackMemory(process, imageBase + exception.VirtualAddress + (low - 1) * sizeof(result),
+        &result, sizeof(result), nullptr)) {
+        return nullptr;
+    }
+    return addressRva >= result.BeginAddress && addressRva < result.EndAddress ? &result : nullptr;
 }
 
 void doInitSym(HANDLE hProcess) {

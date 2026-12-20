@@ -57,6 +57,9 @@ namespace {
         bool readOk = false;
         bool functionTableOk = false;
         bool moduleBaseOk = false;
+        bool unwindMatchesOs = false;
+        bool dynamicUnwindOk = false;
+        bool nonExecutableRejected = false;
     } localReadState;
 
     BOOL WINAPI CheckLocalReadCallbacks(DWORD, HANDLE, HANDLE, LPSTACKFRAME64, PVOID,
@@ -76,6 +79,38 @@ namespace {
             reinterpret_cast<LPCWSTR>(address), &module));
         localReadState.moduleBaseOk = moduleBase &&
             moduleBase(GetCurrentProcess(), address) == reinterpret_cast<DWORD64>(module);
+        const auto entry = static_cast<PRUNTIME_FUNCTION>(functionTable(GetCurrentProcess(), address));
+        DWORD64 osBase = 0;
+        const auto osEntry = RtlLookupFunctionEntry(address, &osBase, nullptr);
+        localReadState.unwindMatchesOs = entry && osEntry && osBase == reinterpret_cast<DWORD64>(module) &&
+            entry->BeginAddress == osEntry->BeginAddress && entry->EndAddress == osEntry->EndAddress &&
+            entry->UnwindInfoAddress == osEntry->UnwindInfoAddress;
+
+        RUNTIME_FUNCTION dynamicEntry = {};
+        dynamicEntry.BeginAddress = 0;
+        dynamicEntry.EndAddress = 1;
+        dynamicEntry.UnwindInfoAddress = 0;
+        BYTE* code = static_cast<BYTE*>(VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+        bool dynamicAdded = false;
+        if (code) {
+            code[0] = 0xC3;
+            dynamicAdded = RtlAddFunctionTable(&dynamicEntry, 1, reinterpret_cast<DWORD64>(code)) != FALSE;
+            if (dynamicAdded) {
+                const auto dynamic = static_cast<PRUNTIME_FUNCTION>(functionTable(GetCurrentProcess(),
+                    reinterpret_cast<DWORD64>(code)));
+                localReadState.dynamicUnwindOk = dynamic && dynamic->BeginAddress == 0 && dynamic->EndAddress == 1 &&
+                    moduleBase(GetCurrentProcess(), reinterpret_cast<DWORD64>(code)) == reinterpret_cast<DWORD64>(code);
+            }
+        }
+        const auto dataAddress = reinterpret_cast<DWORD64>(&expected);
+        localReadState.nonExecutableRejected = functionTable(GetCurrentProcess(), dataAddress) == nullptr &&
+            moduleBase(GetCurrentProcess(), dataAddress) == 0;
+        if (dynamicAdded) {
+            Assert::IsTrue(RtlDeleteFunctionTable(&dynamicEntry) != FALSE);
+        }
+        if (code) {
+            Assert::IsTrue(VirtualFree(code, 0, MEM_RELEASE) != FALSE);
+        }
         return FALSE;
     }
 
@@ -141,6 +176,9 @@ namespace UnitTests {
             Assert::IsTrue(localReadState.readOk, L"stack reads must be bounded local memory reads");
             Assert::IsTrue(localReadState.functionTableOk, L"unwind data must come from the OS function table");
             Assert::IsTrue(localReadState.moduleBaseOk, L"module bases must come from the loaded module");
+            Assert::IsTrue(localReadState.unwindMatchesOs, L"PE unwind entries must match the OS function table");
+            Assert::IsTrue(localReadState.dynamicUnwindOk, L"registered dynamic unwind entries must remain discoverable");
+            Assert::IsTrue(localReadState.nonExecutableRejected, L"non-executable addresses must not be treated as code");
             Assert::AreEqual("\"callstack\":[]", buffer);
         }
 
