@@ -119,8 +119,15 @@ static BOOL WINAPI ReadStackMemory(HANDLE process, DWORD64 address, PVOID buffer
     return TRUE;
 }
 
+void doInitSym(HANDLE hProcess);
+
 static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
-    return SymFunctionTableAccess64(process, address);
+    PVOID entry = SymFunctionTableAccess64(process, address);
+    if (!entry) {
+        doInitSym(process);
+        entry = SymFunctionTableAccess64(process, address);
+    }
+    return entry;
 }
 
 static DWORD64 WINAPI GetStackModuleBase(HANDLE process, DWORD64 address) {
