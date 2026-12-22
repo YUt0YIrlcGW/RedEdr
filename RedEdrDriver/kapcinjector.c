@@ -1,6 +1,8 @@
 
 #include <ntifs.h>
 #include <ntimage.h>
+#include "utils.h"
+#include "../Shared/common.h"
 // from https://github.com/0xOvid/RootkitDiaries/
 
 NTKERNELAPI PPEB NTAPI PsGetProcessPeb(PEPROCESS Process);
@@ -242,7 +244,8 @@ VOID WorkerRoutine(PVOID Context)
 	P_INJECTION_DATA injection = (P_INJECTION_DATA)Context;
 	NTSTATUS status = DllInject(injection->Process, injection->Ethread, injection->LoadLibraryExA);
 	if (!NT_SUCCESS(status)) {
-		KdPrint(("[ERROR] DllInject failed: 0x%08X\n", status));
+		LOG_A(LOG_ERROR, "DllInject failed: pid=%u status=0x%08X",
+			(ULONG)(ULONG_PTR)PsGetProcessId(injection->Process), status);
 	}
 	KeSetEvent(&injection->Event, (KPRIORITY)0, FALSE);
 	return;
@@ -305,13 +308,16 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 	return;
 }
 
-static BOOLEAN KapcReadProcessMemory(PEPROCESS process, const VOID* address, VOID* buffer, SIZE_T size) {
+static NTSTATUS KapcReadProcessMemory(PEPROCESS process, const VOID* address, VOID* buffer, SIZE_T size) {
 	SIZE_T copied = 0;
 	if (process == NULL || address == NULL || buffer == NULL || size == 0) {
-		return FALSE;
+		return STATUS_INVALID_PARAMETER;
 	}
 	NTSTATUS status = MmCopyVirtualMemory(process, (PVOID)address, IoGetCurrentProcess(), buffer, size, KernelMode, &copied);
-	return NT_SUCCESS(status) && copied == size;
+	if (!NT_SUCCESS(status)) {
+		return status;
+	}
+	return copied == size ? STATUS_SUCCESS : STATUS_PARTIAL_COPY;
 }
 
 static NTSTATUS KapcFindLoadedKernel32(PEPROCESS process, PVOID* imageBase, SIZE_T* imageSize, BOOLEAN* canUseNotificationImage) {
@@ -324,8 +330,10 @@ static NTSTATUS KapcFindLoadedKernel32(PEPROCESS process, PVOID* imageBase, SIZE
 		return STATUS_INVALID_PARAMETER;
 	}
 	KAPC_PEB pebData = { 0 };
-	if (!KapcReadProcessMemory(process, peb, &pebData, sizeof(pebData))) {
-		return STATUS_ACCESS_VIOLATION;
+	NTSTATUS status = KapcReadProcessMemory(process, peb, &pebData, sizeof(pebData));
+	if (!NT_SUCCESS(status)) {
+		LOG_A(LOG_WARNING, "Kapc PEB read failed: status=0x%08X address=%p", status, peb);
+		return status;
 	}
 	if (pebData.Ldr == NULL) {
 		*canUseNotificationImage = TRUE;
@@ -333,8 +341,10 @@ static NTSTATUS KapcFindLoadedKernel32(PEPROCESS process, PVOID* imageBase, SIZE
 	}
 
 	KAPC_PEB_LDR_DATA ldr = { 0 };
-	if (!KapcReadProcessMemory(process, pebData.Ldr, &ldr, sizeof(ldr))) {
-		return STATUS_ACCESS_VIOLATION;
+	status = KapcReadProcessMemory(process, pebData.Ldr, &ldr, sizeof(ldr));
+	if (!NT_SUCCESS(status)) {
+		LOG_A(LOG_WARNING, "Kapc LDR read failed: status=0x%08X address=%p", status, pebData.Ldr);
+		return status;
 	}
 	PLIST_ENTRY head = (PLIST_ENTRY)((PUCHAR)pebData.Ldr + FIELD_OFFSET(KAPC_PEB_LDR_DATA, InMemoryOrderModuleList));
 	PLIST_ENTRY current = ldr.InMemoryOrderModuleList.Flink;
@@ -344,12 +354,14 @@ static NTSTATUS KapcFindLoadedKernel32(PEPROCESS process, PVOID* imageBase, SIZE
 	for (ULONG index = 0; index < 256 && current != NULL && current != head; ++index) {
 		KAPC_LDR_DATA_TABLE_ENTRY entry = { 0 };
 		PVOID entryAddress = (PUCHAR)current - FIELD_OFFSET(KAPC_LDR_DATA_TABLE_ENTRY, InMemoryOrderLinks);
-		if (!KapcReadProcessMemory(process, entryAddress, &entry, sizeof(entry))) {
-			return STATUS_ACCESS_VIOLATION;
+		status = KapcReadProcessMemory(process, entryAddress, &entry, sizeof(entry));
+		if (!NT_SUCCESS(status)) {
+			LOG_A(LOG_WARNING, "Kapc module entry read failed: status=0x%08X index=%lu", status, index);
+			return status;
 		}
 		if (entry.BaseDllName.Length == sizeof(L"kernel32.dll") - sizeof(WCHAR) && entry.BaseDllName.Buffer != NULL) {
 			WCHAR baseName[13] = { 0 };
-			if (KapcReadProcessMemory(process, entry.BaseDllName.Buffer, baseName, sizeof(baseName) - sizeof(WCHAR))) {
+			if (NT_SUCCESS(KapcReadProcessMemory(process, entry.BaseDllName.Buffer, baseName, sizeof(baseName) - sizeof(WCHAR)))) {
 				UNICODE_STRING candidate;
 				RtlInitUnicodeString(&candidate, baseName);
 				if (RtlEqualUnicodeString(&candidate, &kernel32Name, TRUE)) {
@@ -432,20 +444,23 @@ static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pIma
 		return NULL;
 	}
 	PEPROCESS process = NULL;
-	if (!NT_SUCCESS(PsLookupProcessByProcessId(ProcessId, &process))) {
+	NTSTATUS status = PsLookupProcessByProcessId(ProcessId, &process);
+	if (!NT_SUCCESS(status)) {
+		LOG_A(LOG_WARNING, "Kapc process lookup failed: pid=%u status=0x%08X", (ULONG)(ULONG_PTR)ProcessId, status);
 		return NULL;
 	}
 
 	PVOID imageBase = NULL;
 	SIZE_T imageSize = 0;
 	BOOLEAN canUseNotificationImage = FALSE;
-	NTSTATUS status = KapcFindLoadedKernel32(process, &imageBase, &imageSize, &canUseNotificationImage);
+	status = KapcFindLoadedKernel32(process, &imageBase, &imageSize, &canUseNotificationImage);
 	if (NT_SUCCESS(status) && imageBase == NULL && canUseNotificationImage) {
 		imageBase = pImageInfo->ImageBase;
 		imageSize = pImageInfo->ImageSize;
 	}
 
 	fnLoadLibraryExA loadLibraryExA = NULL;
+	NTSTATUS parseStatus = status;
 	if (imageBase != NULL && imageSize >= PAGE_SIZE && imageSize <= 64 * 1024 * 1024) {
 		KAPC_STATE attachState;
 		KeStackAttachProcess(process, &attachState);
@@ -455,12 +470,27 @@ static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pIma
 				loadLibraryExA = (fnLoadLibraryExA)CustomGetProcAddress(imageBase, imageSize);
 			}
 			__except (EXCEPTION_EXECUTE_HANDLER) {
+				parseStatus = GetExceptionCode();
 				loadLibraryExA = NULL;
 			}
 		}
 		__finally {
 			KeUnstackDetachProcess(&attachState);
 		}
+		if (loadLibraryExA == NULL && NT_SUCCESS(parseStatus)) {
+			parseStatus = STATUS_NOT_FOUND;
+		}
+	}
+	else if (NT_SUCCESS(parseStatus)) {
+		parseStatus = STATUS_INVALID_IMAGE_FORMAT;
+	}
+	if (loadLibraryExA == NULL) {
+		LOG_A(LOG_WARNING, "Kapc resolve failed: pid=%u status=0x%08X base=%p size=%llu",
+			(ULONG)(ULONG_PTR)ProcessId, parseStatus, imageBase, (unsigned long long)imageSize);
+	}
+	else {
+		LOG_A(LOG_INFO, "Kapc LoadLibraryExA resolved: pid=%u base=%p function=%p",
+			(ULONG)(ULONG_PTR)ProcessId, imageBase, (PVOID)loadLibraryExA);
 	}
 	ObDereferenceObject(process);
 	return loadLibraryExA;
