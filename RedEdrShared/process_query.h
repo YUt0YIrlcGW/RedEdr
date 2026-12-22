@@ -4,14 +4,32 @@
 #include <vector>
 #include <string>
 #include <iostream>
+#include <cstring>
 
 
 std::wstring GetProcessName(HANDLE hProcess);
 BOOL InitProcessQuery();
 DWORD FindProcessIdByName(const std::wstring& processName);
 
+struct ProcessAddrInfoText {
+    char value[32] = {};
+
+    ProcessAddrInfoText& operator=(const char* text) {
+        if (text == nullptr) {
+            value[0] = '\0';
+        }
+        else {
+            strncpy_s(value, sizeof(value), text, _TRUNCATE);
+        }
+        return *this;
+    }
+
+    const char* c_str() const { return value; }
+    bool empty() const { return value[0] == '\0'; }
+};
+
 struct ProcessAddrInfoRet {
-    std::string name;
+    ProcessAddrInfoText name;
     PVOID base_addr;
 
     // Original?
@@ -23,9 +41,9 @@ struct ProcessAddrInfoRet {
     DWORD protect;
     DWORD type;
 
-    std::string stateStr;
-    std::string protectStr;
-    std::string typeStr;
+    ProcessAddrInfoText stateStr;
+    ProcessAddrInfoText protectStr;
+    ProcessAddrInfoText typeStr;
 };
 ProcessAddrInfoRet ProcessAddrInfo(HANDLE hProcess, PVOID address);
 

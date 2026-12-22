@@ -81,6 +81,7 @@ jobs:
           $names = @(
             'CallstackSerializesConcurrentDbgHelpCalls',
             'CallstackDoesNotReenterDbgHelp',
+            'ProcessAddrInfoAvoidsDebugContainerAllocations',
             'ReusedPidStartsWithEmptyInjectionState',
             'TargetRefreshClearsPreviousObservation',
             'ReusedPidRefreshesCachedIdentity'
