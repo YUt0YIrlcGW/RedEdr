@@ -439,7 +439,7 @@ static PVOID CustomGetProcAddress(PVOID pModuleBase, SIZE_T imageSize) {
 }
 
 // BUG-UNHOOK-01: notification images may be temporary mappings; use the loaded module.
-static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pImageInfo) {
+static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pImageInfo, BOOLEAN allowNotificationImage) {
 	if (pImageInfo == NULL) {
 		return NULL;
 	}
@@ -454,7 +454,7 @@ static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pIma
 	SIZE_T imageSize = 0;
 	BOOLEAN canUseNotificationImage = FALSE;
 	status = KapcFindLoadedKernel32(process, &imageBase, &imageSize, &canUseNotificationImage);
-	if (NT_SUCCESS(status) && imageBase == NULL && canUseNotificationImage) {
+	if (NT_SUCCESS(status) && imageBase == NULL && canUseNotificationImage && allowNotificationImage) {
 		imageBase = pImageInfo->ImageBase;
 		imageSize = pImageInfo->ImageSize;
 	}
@@ -484,7 +484,7 @@ static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pIma
 	else if (NT_SUCCESS(parseStatus)) {
 		parseStatus = STATUS_INVALID_IMAGE_FORMAT;
 	}
-	if (loadLibraryExA == NULL) {
+	if (loadLibraryExA == NULL && (allowNotificationImage || imageBase != NULL || !NT_SUCCESS(status))) {
 		LOG_A(LOG_WARNING, "Kapc resolve failed: pid=%u status=0x%08X base=%p size=%llu",
 			(ULONG)(ULONG_PTR)ProcessId, parseStatus, imageBase, (unsigned long long)imageSize);
 	}
@@ -504,11 +504,9 @@ int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_I
 	WCHAR kernel32mask[] = L"*\\KERNEL32.DLL";
 	UNICODE_STRING kernel32unicodeString;
 	RtlInitUnicodeString(&kernel32unicodeString, kernel32mask);
-	if (!(FsRtlIsNameInExpression(&kernel32unicodeString, ImageName, TRUE, NULL))) {
-		return 0;
-	}
-
-	fnLoadLibraryExA loadLibraryExA = ResolveLoadLibraryExA(ProcessId, pImageInfo);
+	// The initial kernel32 notification can precede its loader entry; later images retry.
+	BOOLEAN isKernel32Notification = FsRtlIsNameInExpression(&kernel32unicodeString, ImageName, TRUE, NULL);
+	fnLoadLibraryExA loadLibraryExA = ResolveLoadLibraryExA(ProcessId, pImageInfo, isKernel32Notification);
 	if (loadLibraryExA == NULL) {
 		return 0;
 	}
