@@ -83,6 +83,7 @@ jobs:
             'CallstackDoesNotReenterDbgHelp',
             'ProcessAddrInfoAvoidsDebugContainerAllocations',
             'DllEventRefreshesIncompleteImageCache',
+            'FailedProcessOpenIsNotRepeated',
             'ReusedPidStartsWithEmptyInjectionState',
             'TargetRefreshClearsPreviousObservation',
             'ReusedPidRefreshesCachedIdentity'

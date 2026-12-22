@@ -199,6 +199,16 @@ namespace UnitTests
             Assert::IsTrue(resolved->observe);
         }
 
+        // BUG-REDEDR-AUGMENT-FAILURE-STORM-01 / TC-REDEDR-AUGMENT-FAILURE-STORM-01
+        TEST_METHOD(FailedProcessOpenIsNotRepeated)
+        {
+            Process process(0xFFFFFFFF);
+            Assert::IsFalse(process.AugmentInfo());
+            SetLastError(ERROR_SUCCESS);
+            Assert::IsFalse(process.AugmentInfo());
+            Assert::AreEqual((DWORD)ERROR_SUCCESS, GetLastError());
+        }
+
 #ifdef _DEBUG
         // BUG-HOOK-PLUGIN-IO-01 / TC-HOOK-PLUGIN-IO-01
         TEST_METHOD(ProcessAddrInfoAvoidsDebugContainerAllocations)
