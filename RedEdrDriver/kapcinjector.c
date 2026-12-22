@@ -143,13 +143,13 @@ BOOLEAN KeInsertQueueApc(
 	KPRIORITY Increment
 );
 
-VOID NTAPI APCKernelRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID* SysArg1, PVOID* SysArg2, PVOID* Context)
+VOID NTAPI APCKernelRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID* NormalContext, PVOID* SystemArgument1, PVOID* SystemArgument2)
 {
 	UNREFERENCED_PARAMETER(Apc);
 	UNREFERENCED_PARAMETER(NormalRoutine);
-	UNREFERENCED_PARAMETER(SysArg1);
-	UNREFERENCED_PARAMETER(SysArg2);
-	UNREFERENCED_PARAMETER(Context);
+	UNREFERENCED_PARAMETER(NormalContext);
+	UNREFERENCED_PARAMETER(SystemArgument1);
+	UNREFERENCED_PARAMETER(SystemArgument2);
 	LOG_A(LOG_INFO, "DllInject user APC delivered: tid=%u", (ULONG)(ULONG_PTR)PsGetCurrentThreadId());
 	ExFreePool(Apc);
 	return;
@@ -269,11 +269,11 @@ VOID WorkerRoutine(PVOID Context)
 // ExInitializeWorkItem and ExQueueWorkItem are deprecated. I dont care.
 #pragma warning(push)
 #pragma warning(disable: 4996)
-VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID* SystemArgument1, PVOID* SystemArgument2, PVOID* Context)
+VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID* NormalContext, PVOID* SystemArgument1, PVOID* SystemArgument2)
 {
 	UNREFERENCED_PARAMETER(Apc);
 	UNREFERENCED_PARAMETER(NormalRoutine);
-	UNREFERENCED_PARAMETER(Context);
+	UNREFERENCED_PARAMETER(NormalContext);
 
 	PVOID notificationBase = SystemArgument1 ? *SystemArgument1 : NULL;
 	SIZE_T notificationSize = SystemArgument2 ? (SIZE_T)*SystemArgument2 : 0;
