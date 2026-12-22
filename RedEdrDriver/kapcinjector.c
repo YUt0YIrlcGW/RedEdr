@@ -1,6 +1,55 @@
 
 #include <ntifs.h>
+#include <ntimage.h>
 // from https://github.com/0xOvid/RootkitDiaries/
+
+NTKERNELAPI PPEB NTAPI PsGetProcessPeb(PEPROCESS Process);
+NTKERNELAPI NTSTATUS NTAPI MmCopyVirtualMemory(
+	PEPROCESS SourceProcess,
+	PVOID SourceAddress,
+	PEPROCESS TargetProcess,
+	PVOID TargetAddress,
+	SIZE_T BufferSize,
+	KPROCESSOR_MODE PreviousMode,
+	PSIZE_T ReturnSize
+);
+
+// The driver is x64-only; these are the stable loader structures used by Windows Server 2019.
+typedef struct _KAPC_PEB {
+	UCHAR InheritedAddressSpace;
+	UCHAR ReadImageFileExecOptions;
+	UCHAR BeingDebugged;
+	UCHAR SpareBool;
+	PVOID Mutant;
+	PVOID ImageBaseAddress;
+	PVOID Ldr;
+} KAPC_PEB, *PKAPC_PEB;
+
+typedef struct _KAPC_PEB_LDR_DATA {
+	ULONG Length;
+	BOOLEAN Initialized;
+	PVOID SsHandle;
+	LIST_ENTRY InLoadOrderModuleList;
+	LIST_ENTRY InMemoryOrderModuleList;
+	LIST_ENTRY InInitializationOrderModuleList;
+} KAPC_PEB_LDR_DATA, *PKAPC_PEB_LDR_DATA;
+
+typedef struct _KAPC_LDR_DATA_TABLE_ENTRY {
+	LIST_ENTRY InLoadOrderLinks;
+	LIST_ENTRY InMemoryOrderLinks;
+	LIST_ENTRY InInitializationOrderLinks;
+	PVOID DllBase;
+	PVOID EntryPoint;
+	ULONG SizeOfImage;
+	UNICODE_STRING FullDllName;
+	UNICODE_STRING BaseDllName;
+} KAPC_LDR_DATA_TABLE_ENTRY, *PKAPC_LDR_DATA_TABLE_ENTRY;
+
+C_ASSERT(FIELD_OFFSET(KAPC_PEB, Ldr) == 0x18);
+C_ASSERT(FIELD_OFFSET(KAPC_PEB_LDR_DATA, InMemoryOrderModuleList) == 0x20);
+C_ASSERT(FIELD_OFFSET(KAPC_LDR_DATA_TABLE_ENTRY, InMemoryOrderLinks) == 0x10);
+C_ASSERT(FIELD_OFFSET(KAPC_LDR_DATA_TABLE_ENTRY, DllBase) == 0x30);
+C_ASSERT(FIELD_OFFSET(KAPC_LDR_DATA_TABLE_ENTRY, BaseDllName) == 0x58);
 
 
 // set dispach drivers
@@ -36,13 +85,8 @@ typedef struct _INJECTION_DATA // _SIRIFEF_INJECTION_DATA in article
 	KEVENT Event;
 	WORK_QUEUE_ITEM WorkItem;
 	ULONG ProcessId;
+	fnLoadLibraryExA LoadLibraryExA;
 } INJECTION_DATA, * P_INJECTION_DATA;
-
-typedef struct GET_ADDRESS
-{
-	PVOID Kernel32dll;
-	fnLoadLibraryExA pvLoadLibraryExA;
-}GET_ADDRESS, * PGET_ADDRESS;
 
 // Define undocumented structures
 typedef enum _KAPC_ENVIRONMENT
@@ -91,8 +135,6 @@ BOOLEAN KeInsertQueueApc(
 	KPRIORITY Increment
 );
 
-PVOID pLoadLibraryExA = { 0 };
-
 VOID NTAPI APCKernelRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID* SysArg1, PVOID* SysArg2, PVOID* Context)
 {
 	UNREFERENCED_PARAMETER(Apc);
@@ -104,12 +146,16 @@ VOID NTAPI APCKernelRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID* S
 	return;
 }
 
-NTSTATUS DllInject(HANDLE ProcessId, PEPROCESS PeProcess, PETHREAD PeThread, BOOLEAN Alert)
+static VOID KapcFreeRemoteMemory(HANDLE process, PVOID memory) {
+	SIZE_T size = 0;
+	ZwFreeVirtualMemory(process, &memory, &size, MEM_RELEASE);
+}
+
+NTSTATUS DllInject(PEPROCESS PeProcess, PETHREAD PeThread, fnLoadLibraryExA LoadLibraryExA)
 {
-	UNREFERENCED_PARAMETER(ProcessId);
-	UNREFERENCED_PARAMETER(PeProcess);
-	UNREFERENCED_PARAMETER(PeThread);
-	UNREFERENCED_PARAMETER(Alert);
+	if (LoadLibraryExA == NULL) {
+		return STATUS_INVALID_PARAMETER;
+	}
 
 	NTSTATUS status;
 
@@ -125,7 +171,7 @@ NTSTATUS DllInject(HANDLE ProcessId, PEPROCESS PeProcess, PETHREAD PeThread, BOO
 		OBJ_KERNEL_HANDLE,
 		NULL,
 		NULL);
-	clientId.UniqueProcess = PsGetProcessId(PeProcess); ProcessId;
+	clientId.UniqueProcess = PsGetProcessId(PeProcess);
 	clientId.UniqueThread = (HANDLE)0;
 	status = ZwOpenProcess(&hProcess,
 		PROCESS_ALL_ACCESS,
@@ -155,42 +201,50 @@ NTSTATUS DllInject(HANDLE ProcessId, PEPROCESS PeProcess, PETHREAD PeThread, BOO
 		return STATUS_NO_MEMORY;
 	}
 
-	KAPC_STATE KasState;
+	SIZE_T copied = 0;
+	status = MmCopyVirtualMemory(IoGetCurrentProcess(), DllFormatPath, PeProcess, pvMemory, Size, KernelMode, &copied);
+	if (!NT_SUCCESS(status) || copied != Size) {
+		KapcFreeRemoteMemory(hProcess, pvMemory);
+		ZwClose(hProcess);
+		return NT_SUCCESS(status) ? STATUS_PARTIAL_COPY : status;
+	}
+
 	PKAPC Apc;
-	// 5) KeStackAttachProcess which attaches the current thread to the target process address space
-	KeStackAttachProcess(PeProcess, &KasState);
-	// 6) Copy the string to the previously allocated memory
-	strcpy(pvMemory, DllFormatPath);
-	// 7) KeUnstackDetachProcess which detaches the current thread and restores the old attach state.
-	KeUnstackDetachProcess(&KasState);
 	// 8) Allocate memory again for an KAPC variable
 	//Apc = (PKAPC)ExAllocatePool(NonPagedPool, sizeof(KAPC));
 	Apc = (PKAPC)ExAllocatePoolZero(NonPagedPoolNx, sizeof(KAPC), 'Tag1');
-	if (Apc)
-	{
-		// 9) Initialize the APC inserting the address of the stub LoadLibraryExA and the allocated 
-		// memory which contains the path of the dll
-		KeInitializeApc(Apc,
-			PeThread,
-			0,
-			(PKKERNEL_ROUTINE)APCKernelRoutine,
-			0,
-			(PKNORMAL_ROUTINE)pLoadLibraryExA,
-			UserMode,
-			pvMemory);
-		// 10) Insert the APC
-		KeInsertQueueApc(Apc, 0, 0, IO_NO_INCREMENT);
-		KdPrint(("[+] SUCCESS!!!\n"));
-		return STATUS_SUCCESS;
+	if (Apc == NULL) {
+		KapcFreeRemoteMemory(hProcess, pvMemory);
+		ZwClose(hProcess);
+		return STATUS_NO_MEMORY;
 	}
-	return STATUS_NO_MEMORY;
+
+	KeInitializeApc(Apc,
+		PeThread,
+		0,
+		(PKKERNEL_ROUTINE)APCKernelRoutine,
+		0,
+		(PKNORMAL_ROUTINE)LoadLibraryExA,
+		UserMode,
+		pvMemory);
+	if (!KeInsertQueueApc(Apc, 0, 0, IO_NO_INCREMENT)) {
+		ExFreePool(Apc);
+		KapcFreeRemoteMemory(hProcess, pvMemory);
+		ZwClose(hProcess);
+		return STATUS_UNSUCCESSFUL;
+	}
+	ZwClose(hProcess);
+	return STATUS_SUCCESS;
 }
 
 VOID WorkerRoutine(PVOID Context)
 {
-	UNREFERENCED_PARAMETER(Context);
-	DllInject(&((P_INJECTION_DATA)Context)->ProcessId, ((P_INJECTION_DATA)Context)->Process, ((P_INJECTION_DATA)Context)->Ethread, FALSE);
-	KeSetEvent(&((P_INJECTION_DATA)Context)->Event, (KPRIORITY)0, FALSE);
+	P_INJECTION_DATA injection = (P_INJECTION_DATA)Context;
+	NTSTATUS status = DllInject(injection->Process, injection->Ethread, injection->LoadLibraryExA);
+	if (!NT_SUCCESS(status)) {
+		KdPrint(("[ERROR] DllInject failed: 0x%08X\n", status));
+	}
+	KeSetEvent(&injection->Event, (KPRIORITY)0, FALSE);
 	return;
 }
 
@@ -201,9 +255,13 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 {
 	UNREFERENCED_PARAMETER(Apc);
 	UNREFERENCED_PARAMETER(NormalRoutine);
-	UNREFERENCED_PARAMETER(SystemArgument1);
 	UNREFERENCED_PARAMETER(SystemArgument2);
 	UNREFERENCED_PARAMETER(Context);
+
+	if (*SystemArgument1 == NULL) {
+		ExFreePool(Apc);
+		return;
+	}
 
 	KdPrint(("[+] APCInjectorRoutine\n"));
 	
@@ -216,6 +274,7 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 	Sf.Ethread = KeGetCurrentThread();
 	// 2) Pass the the current process to the structure
 	Sf.Process = IoGetCurrentProcess();
+	Sf.LoadLibraryExA = (fnLoadLibraryExA)*SystemArgument1;
 	// 3) Pass the current process id to the structure
 	//Sf.ProcessId = PsGetCurrentProcessId();
 	// 4) Initialize the notification event
@@ -246,106 +305,192 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 	return;
 }
 
-#include <ntimage.h>
-PVOID CustomGetProcAddress(PVOID pModuleBase, UNICODE_STRING functionName) {
-	UNREFERENCED_PARAMETER(functionName);
-	// Check PE header for magic bytes
+static BOOLEAN KapcReadProcessMemory(PEPROCESS process, const VOID* address, VOID* buffer, SIZE_T size) {
+	SIZE_T copied = 0;
+	if (process == NULL || address == NULL || buffer == NULL || size == 0) {
+		return FALSE;
+	}
+	NTSTATUS status = MmCopyVirtualMemory(process, (PVOID)address, IoGetCurrentProcess(), buffer, size, KernelMode, &copied);
+	return NT_SUCCESS(status) && copied == size;
+}
+
+static NTSTATUS KapcFindLoadedKernel32(PEPROCESS process, PVOID* imageBase, SIZE_T* imageSize, BOOLEAN* canUseNotificationImage) {
+	*imageBase = NULL;
+	*imageSize = 0;
+	*canUseNotificationImage = FALSE;
+
+	PPEB peb = PsGetProcessPeb(process);
+	if (peb == NULL) {
+		return STATUS_INVALID_PARAMETER;
+	}
+	KAPC_PEB pebData = { 0 };
+	if (!KapcReadProcessMemory(process, peb, &pebData, sizeof(pebData))) {
+		return STATUS_ACCESS_VIOLATION;
+	}
+	if (pebData.Ldr == NULL) {
+		*canUseNotificationImage = TRUE;
+		return STATUS_SUCCESS;
+	}
+
+	KAPC_PEB_LDR_DATA ldr = { 0 };
+	if (!KapcReadProcessMemory(process, pebData.Ldr, &ldr, sizeof(ldr))) {
+		return STATUS_ACCESS_VIOLATION;
+	}
+	PLIST_ENTRY head = (PLIST_ENTRY)((PUCHAR)pebData.Ldr + FIELD_OFFSET(KAPC_PEB_LDR_DATA, InMemoryOrderModuleList));
+	PLIST_ENTRY current = ldr.InMemoryOrderModuleList.Flink;
+	UNICODE_STRING kernel32Name;
+	RtlInitUnicodeString(&kernel32Name, L"kernel32.dll");
+
+	for (ULONG index = 0; index < 256 && current != NULL && current != head; ++index) {
+		KAPC_LDR_DATA_TABLE_ENTRY entry = { 0 };
+		PVOID entryAddress = (PUCHAR)current - FIELD_OFFSET(KAPC_LDR_DATA_TABLE_ENTRY, InMemoryOrderLinks);
+		if (!KapcReadProcessMemory(process, entryAddress, &entry, sizeof(entry))) {
+			return STATUS_ACCESS_VIOLATION;
+		}
+		if (entry.BaseDllName.Length == sizeof(L"kernel32.dll") - sizeof(WCHAR) && entry.BaseDllName.Buffer != NULL) {
+			WCHAR baseName[13] = { 0 };
+			if (KapcReadProcessMemory(process, entry.BaseDllName.Buffer, baseName, sizeof(baseName) - sizeof(WCHAR))) {
+				UNICODE_STRING candidate;
+				RtlInitUnicodeString(&candidate, baseName);
+				if (RtlEqualUnicodeString(&candidate, &kernel32Name, TRUE)) {
+					if (entry.DllBase == NULL || entry.SizeOfImage == 0) {
+						return STATUS_INVALID_IMAGE_FORMAT;
+					}
+					*imageBase = entry.DllBase;
+					*imageSize = entry.SizeOfImage;
+					return STATUS_SUCCESS;
+				}
+			}
+		}
+		current = entry.InMemoryOrderLinks.Flink;
+	}
+	return STATUS_NOT_FOUND;
+}
+
+static BOOLEAN KapcRvaInImage(ULONG rva, SIZE_T length, SIZE_T imageSize) {
+	return rva <= imageSize && length <= imageSize - rva;
+}
+
+static PVOID CustomGetProcAddress(PVOID pModuleBase, SIZE_T imageSize) {
+	if (pModuleBase == NULL || imageSize < sizeof(IMAGE_DOS_HEADER)) {
+		return NULL;
+	}
 	PIMAGE_DOS_HEADER ImageDosHeader = (PIMAGE_DOS_HEADER)pModuleBase;
-	if (ImageDosHeader->e_magic != IMAGE_DOS_SIGNATURE) {
+	if (ImageDosHeader->e_magic != IMAGE_DOS_SIGNATURE ||
+		ImageDosHeader->e_lfanew < 0 ||
+		!KapcRvaInImage((ULONG)ImageDosHeader->e_lfanew, sizeof(IMAGE_NT_HEADERS), imageSize)) {
 		return NULL;
 	}
-	// Check PE header for signature
-	PIMAGE_NT_HEADERS ImageNtHeaders = ((PIMAGE_NT_HEADERS)(RtlOffsetToPointer(pModuleBase, ImageDosHeader->e_lfanew)));
-	if (ImageNtHeaders->Signature != IMAGE_NT_SIGNATURE) {
+	PIMAGE_NT_HEADERS ImageNtHeaders = (PIMAGE_NT_HEADERS)RtlOffsetToPointer(pModuleBase, ImageDosHeader->e_lfanew);
+	if (ImageNtHeaders->Signature != IMAGE_NT_SIGNATURE ||
+		ImageNtHeaders->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+		ImageNtHeaders->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_EXPORT) {
 		return NULL;
 	}
-	// Check Optional Headers
-	if (!(ImageNtHeaders->OptionalHeader.DataDirectory[0].VirtualAddress &&
-		0 < ImageNtHeaders->OptionalHeader.NumberOfRvaAndSizes)) {
-		return NULL;
-	}
-	// Get address of Export directory
-	PIMAGE_EXPORT_DIRECTORY ImageExport = (((PIMAGE_EXPORT_DIRECTORY)(PUCHAR)RtlOffsetToPointer(pModuleBase, ImageNtHeaders->OptionalHeader.DataDirectory[0].VirtualAddress)));
-	// Check for export directory
-	if (!(ImageExport))
-	{
-		return NULL;
-	}
-	PULONG AddressOfNames = ((PULONG)RtlOffsetToPointer(pModuleBase, ImageExport->AddressOfNames));
-	for (ULONG n = 0; n < ImageExport->NumberOfNames; ++n)
-	{
-		LPSTR FunctionName = ((LPSTR)RtlOffsetToPointer(pModuleBase, AddressOfNames[n]));
-		if (strcmp("LoadLibraryExA", FunctionName) == 0) {
-			PULONG AddressOfFunctions = ((PULONG)RtlOffsetToPointer(pModuleBase, ImageExport->AddressOfFunctions));
-			PUSHORT AddressOfOrdinals = ((PUSHORT)RtlOffsetToPointer(pModuleBase, ImageExport->AddressOfNameOrdinals));
 
-			PVOID pFnLoadLibraryExA = ((PVOID)RtlOffsetToPointer(pModuleBase, AddressOfFunctions[AddressOfOrdinals[n]]));
+	IMAGE_DATA_DIRECTORY directory = ImageNtHeaders->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+	if (!KapcRvaInImage(directory.VirtualAddress, sizeof(IMAGE_EXPORT_DIRECTORY), imageSize)) {
+		return NULL;
+	}
+	PIMAGE_EXPORT_DIRECTORY ImageExport = (PIMAGE_EXPORT_DIRECTORY)RtlOffsetToPointer(pModuleBase, directory.VirtualAddress);
+	if (ImageExport->NumberOfNames == 0 || ImageExport->NumberOfNames > 65536 ||
+		ImageExport->NumberOfFunctions == 0 || ImageExport->NumberOfFunctions > 65536 ||
+		ImageExport->NumberOfNames > ImageExport->NumberOfFunctions ||
+		!KapcRvaInImage(ImageExport->AddressOfNames, ImageExport->NumberOfNames * sizeof(ULONG), imageSize) ||
+		!KapcRvaInImage(ImageExport->AddressOfNameOrdinals, ImageExport->NumberOfNames * sizeof(USHORT), imageSize) ||
+		!KapcRvaInImage(ImageExport->AddressOfFunctions, ImageExport->NumberOfFunctions * sizeof(ULONG), imageSize)) {
+		return NULL;
+	}
 
-			KdPrint(("[+] FOUND! functionName %s @ %p\n", FunctionName, pFnLoadLibraryExA));
-
-			return pFnLoadLibraryExA;
+	PULONG AddressOfNames = (PULONG)RtlOffsetToPointer(pModuleBase, ImageExport->AddressOfNames);
+	PULONG AddressOfFunctions = (PULONG)RtlOffsetToPointer(pModuleBase, ImageExport->AddressOfFunctions);
+	PUSHORT AddressOfOrdinals = (PUSHORT)RtlOffsetToPointer(pModuleBase, ImageExport->AddressOfNameOrdinals);
+	for (ULONG n = 0; n < ImageExport->NumberOfNames; ++n) {
+		if (!KapcRvaInImage(AddressOfNames[n], sizeof("LoadLibraryExA"), imageSize)) {
+			continue;
+		}
+		LPCSTR FunctionName = (LPCSTR)RtlOffsetToPointer(pModuleBase, AddressOfNames[n]);
+		if (strncmp("LoadLibraryExA", FunctionName, sizeof("LoadLibraryExA")) == 0) {
+			USHORT ordinal = AddressOfOrdinals[n];
+			if (ordinal >= ImageExport->NumberOfFunctions) {
+				return NULL;
+			}
+			ULONG functionRva = AddressOfFunctions[ordinal];
+			if (!KapcRvaInImage(functionRva, 1, imageSize) ||
+				(functionRva >= directory.VirtualAddress && functionRva < directory.VirtualAddress + directory.Size)) {
+				return NULL;
+			}
+			return RtlOffsetToPointer(pModuleBase, functionRva);
 		}
 	}
 	return NULL;
 }
 
+// BUG-UNHOOK-01: notification images may be temporary mappings; use the loaded module.
+static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pImageInfo) {
+	if (pImageInfo == NULL) {
+		return NULL;
+	}
+	PEPROCESS process = NULL;
+	if (!NT_SUCCESS(PsLookupProcessByProcessId(ProcessId, &process))) {
+		return NULL;
+	}
+
+	PVOID imageBase = NULL;
+	SIZE_T imageSize = 0;
+	BOOLEAN canUseNotificationImage = FALSE;
+	NTSTATUS status = KapcFindLoadedKernel32(process, &imageBase, &imageSize, &canUseNotificationImage);
+	if (NT_SUCCESS(status) && imageBase == NULL && canUseNotificationImage) {
+		imageBase = pImageInfo->ImageBase;
+		imageSize = pImageInfo->ImageSize;
+	}
+
+	fnLoadLibraryExA loadLibraryExA = NULL;
+	if (imageBase != NULL && imageSize >= PAGE_SIZE && imageSize <= 64 * 1024 * 1024) {
+		KAPC_STATE attachState;
+		KeStackAttachProcess(process, &attachState);
+		__try {
+			__try {
+				ProbeForRead(imageBase, imageSize, 1);
+				loadLibraryExA = (fnLoadLibraryExA)CustomGetProcAddress(imageBase, imageSize);
+			}
+			__except (EXCEPTION_EXECUTE_HANDLER) {
+				loadLibraryExA = NULL;
+			}
+		}
+		__finally {
+			KeUnstackDetachProcess(&attachState);
+		}
+	}
+	ObDereferenceObject(process);
+	return loadLibraryExA;
+}
+
 
 int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_INFO pImageInfo) {
-	UNREFERENCED_PARAMETER(ImageName);
-	UNREFERENCED_PARAMETER(ProcessId);
-	UNREFERENCED_PARAMETER(pImageInfo);
-	// Source: https://github.com/alexvogt91/Kernel-dll-injector/blob/master/Sirifef/Sirifef/Sf.c
-
-	// 1) First check that the ImageName which is a pointer to an UNICODE_STRING structure is not 0
-	if (ImageName == NULL) {
+	if (ImageName == NULL || pImageInfo == NULL) {
 		return 0;
 	}
 	WCHAR kernel32mask[] = L"*\\KERNEL32.DLL";
 	UNICODE_STRING kernel32unicodeString;
-	// initialize unicode string
 	RtlInitUnicodeString(&kernel32unicodeString, kernel32mask);
-	// 2) Check that the string kernel32.dll exists, since we will be injecting our dll code only when system loads kernel32.dll module.
 	if (!(FsRtlIsNameInExpression(&kernel32unicodeString, ImageName, TRUE, NULL))) {
 		return 0;
 	}
-	//LOG_A(LOG_INFO, "[+] INJECT into pid %d\n", ProcessId);
-	/*
-	* How it was done in the original:
-	3) Hash variable its actually a global variable(in real production malware this would be change) defined like this GET_ADDRESS Hash.
-	4) If the kernel32dll value is zero, that means it has not loaded yet, so we enter the conditional,
-		pass the memory from the loaded module by the notification(kernel32.dll) and load the
-		LoadLibraryExA function using the ResolveDynamicImport which can be found in the ZeroBank rootkit series.
 
-	Flow in source:
-	check if the hash value is empty
-	if so call resolveDynamicImport using the base address of the dll
-	resolveDynamicImport calls a custom implementaiton of get proc address
-	SIRIFEF_LOADLIBRARYEXA_ADDRESS is defined as: #define SIRIFEF_LOADLIBRARYEXA_ADDRESS 1268416216
-	this is used in the custom get proc address function as so:
-	- parse PE header and check magic byre for MZ
-	- check signature
-	- Check exported functions
-	- Resolve address of names
-	- walk names and look for the one with the matching hash
-	- when hashes match return pointer to the function
-	*/
-	pLoadLibraryExA = CustomGetProcAddress((PVOID)pImageInfo->ImageBase, kernel32unicodeString);
-
-	// 5) Next step is to allocate memory for an KAPC variable
-	PKAPC Apc;
-	//Apc = (PKAPC)ExAllocatePool(NonPagedPool, sizeof(KAPC));
-	Apc = (PKAPC)ExAllocatePoolZero(NonPagedPoolNx, sizeof(KAPC), 'Tag1');
-	if (!Apc)
-	{
-		//LOG_A(LOG_INFO, "[ ] apc error\n");
+	fnLoadLibraryExA loadLibraryExA = ResolveLoadLibraryExA(ProcessId, pImageInfo);
+	if (loadLibraryExA == NULL) {
 		return 0;
 	}
-	//KdPrint(("[+] APC allocated\n"));
 
-	// 6) Initialize the Apc with KeInitializeApc using the current thread and introducing the function APCInjectorRoutine, the processor mode is kernelmode.
+	PKAPC Apc = (PKAPC)ExAllocatePoolZero(NonPagedPoolNx, sizeof(KAPC), 'Tag1');
+	if (Apc == NULL) {
+		return 0;
+	}
 	KeInitializeApc(Apc, KeGetCurrentThread(), OriginalApcEnvironment, (PKKERNEL_ROUTINE)APCInjectorRoutine, 0, 0, KernelMode, 0);
-	// 7) Insert the Apc with KeInsertQueueApc
-	KeInsertQueueApc(Apc, 0, 0, IO_NO_INCREMENT);
-
+	if (!KeInsertQueueApc(Apc, (PVOID)loadLibraryExA, 0, IO_NO_INCREMENT)) {
+		ExFreePool(Apc);
+		return 0;
+	}
 	return 1;
 }
