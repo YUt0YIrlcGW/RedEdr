@@ -22,6 +22,9 @@ UNICODE_STRING SYM_LINK = RTL_CONSTANT_STRING(L"\\??\\RedEdr");
 // To remove ObRegisterCallback at the end
 PVOID pCBRegistrationHandle = NULL;
 
+// BUG-REDEDR-OB-LIFETIME-01: operation registrations must outlive InitializeCallbacks.
+static OB_OPERATION_REGISTRATION g_ObOperationRegistrations[2];
+
 
 NTSTATUS MyDriverDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     PIO_STACK_LOCATION stack = IoGetCurrentIrpStackLocation(Irp);
@@ -232,25 +235,24 @@ void LoadKernelCallbacks() {
         OB_CALLBACK_REGISTRATION  CBObRegistration = { 0 };
         UNICODE_STRING CBAltitude = { 0 };
         RtlInitUnicodeString(&CBAltitude, L"1000");
-        OB_OPERATION_REGISTRATION CBOperationRegistrations[2] = { { 0 }, { 0 } };
-        CBOperationRegistrations[0].ObjectType = PsProcessType;
-        CBOperationRegistrations[0].Operations |= OB_OPERATION_HANDLE_CREATE;
-        CBOperationRegistrations[0].Operations |= OB_OPERATION_HANDLE_DUPLICATE;
-        CBOperationRegistrations[0].PreOperation = CBTdPreOperationCallback;
-        //CBOperationRegistrations[0].PostOperation = CBTdPostOperationCallback;
+        g_ObOperationRegistrations[0].ObjectType = PsProcessType;
+        g_ObOperationRegistrations[0].Operations |= OB_OPERATION_HANDLE_CREATE;
+        g_ObOperationRegistrations[0].Operations |= OB_OPERATION_HANDLE_DUPLICATE;
+        g_ObOperationRegistrations[0].PreOperation = CBTdPreOperationCallback;
+        //g_ObOperationRegistrations[0].PostOperation = CBTdPostOperationCallback;
 
-        CBOperationRegistrations[1].ObjectType = PsThreadType;
-        CBOperationRegistrations[1].Operations |= OB_OPERATION_HANDLE_CREATE;
-        CBOperationRegistrations[1].Operations |= OB_OPERATION_HANDLE_DUPLICATE;
-        CBOperationRegistrations[1].PreOperation = CBTdPreOperationCallback;
-        //CBOperationRegistrations[1].PostOperation = CBTdPostOperationCallback;
+        g_ObOperationRegistrations[1].ObjectType = PsThreadType;
+        g_ObOperationRegistrations[1].Operations |= OB_OPERATION_HANDLE_CREATE;
+        g_ObOperationRegistrations[1].Operations |= OB_OPERATION_HANDLE_DUPLICATE;
+        g_ObOperationRegistrations[1].PreOperation = CBTdPreOperationCallback;
+        //g_ObOperationRegistrations[1].PostOperation = CBTdPostOperationCallback;
 
         CBObRegistration.Version = OB_FLT_REGISTRATION_VERSION;
         CBObRegistration.OperationRegistrationCount = 2;
         CBObRegistration.Altitude = CBAltitude;
         // BUG-REDEDR-OB-LIFETIME-01: no per-process context; a stack context would dangle.
         CBObRegistration.RegistrationContext = NULL;
-        CBObRegistration.OperationRegistration = CBOperationRegistrations;
+        CBObRegistration.OperationRegistration = g_ObOperationRegistrations;
         ret = ObRegisterCallbacks(&CBObRegistration, &pCBRegistrationHandle);
         if (ret == STATUS_SUCCESS) {
             LOG_A(LOG_INFO, "ObRegister launched successfully\n");
