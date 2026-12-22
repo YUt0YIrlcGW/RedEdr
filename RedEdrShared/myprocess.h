@@ -37,6 +37,7 @@ public:
     ULONGLONG identityCheckTick = 0;
 
     std::atomic<BOOL> augmented{FALSE};
+    std::atomic<BOOL> augmentationUnavailable{FALSE};
 
     std::string name;           // Just the filename (e.g., "notepad.exe")
     std::string image_path;     // Full path (e.g., "C:\\Windows\\System32\\notepad.exe")

@@ -111,7 +111,11 @@ bool Process::ObserveIfMatchesTargets(const std::vector<std::string>& targetName
 
 
 bool Process::AugmentInfo() {
+    if (augmentationUnavailable) {
+        return FALSE;
+    }
     if (!OpenTarget()) {
+        augmentationUnavailable = TRUE;
         LOG_A(LOG_WARNING, "EventProcessor: Cannot open process handle for pid %lu", id);
         return FALSE;
     }
@@ -119,12 +123,14 @@ bool Process::AugmentInfo() {
     // Check if it is still running
     DWORD exitCode;
     if (!GetExitCodeProcess(GetHandle(), &exitCode)) {
+        augmentationUnavailable = TRUE;
         LOG_A(LOG_WARNING, "EventProcessor: Failed to get exit code for process pid %lu, error: %lu",
             id, GetLastError());
         CloseTarget();
         return FALSE;
     }
     if (exitCode != STILL_ACTIVE) {
+        augmentationUnavailable = TRUE;
         LOG_A(LOG_WARNING, "EventProcessor: Process pid %lu is not active (exit code: %lu)",
             id, exitCode);
         CloseTarget();
