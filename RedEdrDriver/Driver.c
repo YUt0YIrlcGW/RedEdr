@@ -232,7 +232,7 @@ void LoadKernelCallbacks() {
     // Open
     if (g_Settings.init_obnotify) {
         // https://github.com/microsoft/Windows-driver-samples/blob/main/general/obcallback/driver/callback.c
-        OB_CALLBACK_REGISTRATION  CBObRegistration = { 0 };
+        static OB_CALLBACK_REGISTRATION CBObRegistration = { 0 };
         UNICODE_STRING CBAltitude = { 0 };
         RtlInitUnicodeString(&CBAltitude, L"1000");
         g_ObOperationRegistrations[0].ObjectType = PsProcessType;
