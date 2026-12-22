@@ -15,6 +15,7 @@ void SetThreadCreationCallbacksForTest(CreateThreadForTestFn createThread, Close
 #endif
 
 BOOL InitializeHooksOnProcessAttach();
+int FormatBuffer(char* buffer, size_t size, const char* format, ...);
 
 // Pipe
 void InitDllPipe();

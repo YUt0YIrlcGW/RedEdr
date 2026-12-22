@@ -82,24 +82,24 @@ static NTSTATUS NTAPI Catch_NtAllocateVirtualMemory(
     SIZE_T size = (RegionSize != NULL) ? *RegionSize : NULL;
 
     int offset = 0;
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtAllocateVirtualMemory\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr\":%llu,", addr);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtAllocateVirtualMemory\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr\":%llu,", addr);
     if (addr_req != NULL && addr_req != addr) {
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr_req\":%llu,", addr_req);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr_req\":%llu,", addr_req);
     }
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"zero\":%llu,", ZeroBits);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%llu,", size);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size_req\":%llu,", size_req);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"alloc_type\":%lu,", AllocationType);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"protect\":\"%s\",", getMemoryRegionProtect(Protect));
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld", ret);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"zero\":%llu,", ZeroBits);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%llu,", size);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size_req\":%llu,", size_req);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"alloc_type\":%lu,", AllocationType);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"protect\":\"%s\",", getMemoryRegionProtect(Protect));
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld", ret);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
     // BROKEN for some reason. Do not attempt to enable it again.
     //offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
@@ -144,22 +144,22 @@ static NTSTATUS NTAPI Catch_NtFreeVirtualMemory(
     ULONG size = (RegionSize != NULL) ? *RegionSize : NULL;
 
     int offset = 0;
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtFreeVirtualMemory\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr\":%llu,", addr);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtFreeVirtualMemory\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr\":%llu,", addr);
     if (addr_req != NULL && addr_req != addr) {
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr_req\":%llu,", addr_req);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr_req\":%llu,", addr_req);
     }
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%llu,", size);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size_req\":%lu,", size_req);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"free_type\":%lx,", FreeType);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld", ret);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%llu,", size);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size_req\":%lu,", size_req);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"free_type\":%lx,", FreeType);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld", ret);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
     SendDllPipe(buf);
 
@@ -202,22 +202,22 @@ static NTSTATUS NTAPI Catch_NtProtectVirtualMemory(
     PVOID addr = (BaseAddress != NULL) ? *BaseAddress : NULL;
 
     int offset = 0;
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtProtectVirtualMemory\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr\":%llu,", addr);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtProtectVirtualMemory\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr\":%llu,", addr);
     if (addr_req != NULL && addr_req != addr) {
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr_req\":%llu,", addr);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr_req\":%llu,", addr);
     }
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%lu,", *NumberOfBytesToProtect);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"protect\":\"%s\",", getMemoryRegionProtect(NewAccessProtection));
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld,", ret);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%lu,", *NumberOfBytesToProtect);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"protect\":\"%s\",", getMemoryRegionProtect(NewAccessProtection));
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld,", ret);
     offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
     SendDllPipe(buf);
     return ret;
 }
@@ -271,24 +271,24 @@ NTSTATUS NTAPI Catch_NtMapViewOfSection(
     NTSTATUS ret = Real_NtMapViewOfSection(SectionHandle, ProcessHandle, BaseAddress, ZeroBits, CommitSize, SectionOffset, ViewSize, InheritDisposition, AllocationType, Protect);
 
     int offset = 0;
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtMapViewOfSection\",");
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_handle\":%lld,", SectionHandle);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"base_address\":%llu,", baseAddressValue);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"zero_bits\":%llu,", ZeroBits);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%llu,", CommitSize);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_offset\":%lld,", sectionOffsetValue);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"view_size\":%llu,", viewSizeValue);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"inherit_disposition\":%x,", InheritDisposition);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"alloc_type\":%x,", AllocationType);
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"protect\":\"%s\"", getMemoryRegionProtect(Protect));
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtMapViewOfSection\",");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_handle\":%lld,", SectionHandle);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"base_address\":%llu,", baseAddressValue);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"zero_bits\":%llu,", ZeroBits);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%llu,", CommitSize);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_offset\":%lld,", sectionOffsetValue);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"view_size\":%llu,", viewSizeValue);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"inherit_disposition\":%x,", InheritDisposition);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"alloc_type\":%x,", AllocationType);
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"protect\":\"%s\"", getMemoryRegionProtect(Protect));
     //offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset); // makes cs410 staged crash
-    offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
     SendDllPipe(buf);
     return ret;
@@ -318,18 +318,18 @@ NTSTATUS NTAPI Catch_NtWriteVirtualMemory(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtWriteVirtualMemory\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"base_address\":%llu,", BaseAddress);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"buffer\":%llu,", Buffer);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%lu,", NumberOfBytesToWrite);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtWriteVirtualMemory\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"base_address\":%llu,", BaseAddress);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"buffer\":%llu,", Buffer);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%lu,", NumberOfBytesToWrite);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         
         SendDllPipe(buf);
     }
@@ -361,17 +361,17 @@ NTSTATUS NTAPI Catch_NtReadVirtualMemory(
     if (HooksInitialized) { // dont log our own hooking
         if (!skip_self_readprocess || ProcessHandle != (HANDLE)-1) {
             int offset = 0;
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\"k:%llu,", time);
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtReadVirtualMemory\",");
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"base_address\":%llu,", BaseAddress);
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"buffer\":%llu,", Buffer);
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%lu", NumberOfBytesToRead);
-            offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\"k:%llu,", time);
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtReadVirtualMemory\",");
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"base_address\":%llu,", BaseAddress);
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"buffer\":%llu,", Buffer);
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%lu", NumberOfBytesToRead);
+            offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
             SendDllPipe(buf);
         }
 
@@ -401,12 +401,12 @@ NTSTATUS NTAPI Catch_NtSetContextThread(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "func:SetContextThread,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "thread_handle:%llu,", ThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "func:SetContextThread,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "thread_handle:%llu,", ThreadHandle);
 
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
         SendDllPipe(buf);
@@ -442,17 +442,17 @@ NTSTATUS NTAPI Catch_LdrLoadDll(
         ULONG dllCharacteristics = (DllCharacteristics != NULL) ? *DllCharacteristics : 0;
 
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"LdrLoadDll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"search_path\":\"%ls\",", searchPath);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"dll_characteristics\":%lu,", dllCharacteristics);
-        //offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"dll_name\":\"%ls\",", wDllName);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"LdrLoadDll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"search_path\":\"%ls\",", searchPath);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"dll_characteristics\":%lu,", dllCharacteristics);
+        //offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"dll_name\":\"%ls\",", wDllName);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
         SendDllPipe(buf);
     }
@@ -488,16 +488,16 @@ NTSTATUS NTAPI Catch_LdrGetProcedureAddress(
         }
 
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"LdrGetProcedureAddress\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"module_handle\":%lld,", ModuleHandle);
-        //offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"function\":\"%s\",", wideFunctionName);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"ordinal\":%u", Oridinal);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"LdrGetProcedureAddress\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"module_handle\":%lld,", ModuleHandle);
+        //offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"function\":\"%s\",", wideFunctionName);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"ordinal\":%u", Oridinal);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
         SendDllPipe(buf);
     }
@@ -528,15 +528,15 @@ NTSTATUS NTAPI Catch_NtQueueApcThread(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtQueueApcThread\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", ThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtQueueApcThread\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", ThreadHandle);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         
         SendDllPipe(buf);
     }
@@ -568,20 +568,20 @@ NTSTATUS NTAPI Catch_NtQueueApcThreadEx(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtQueueApcThreadEx\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", ThreadHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"apc_thread\":%llu,", ApcThreadHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"apc_routine\":%llu,", ApcRoutine);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"arg1\":%llu,", ApcArgument1);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"arg2\":%llu,", ApcArgument2);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"arg3\":%llu,", ApcArgument3);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtQueueApcThreadEx\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", ThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"apc_thread\":%llu,", ApcThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"apc_routine\":%llu,", ApcRoutine);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"arg1\":%llu,", ApcArgument1);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"arg2\":%llu,", ApcArgument2);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"arg3\":%llu,", ApcArgument3);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         
         SendDllPipe(buf);
     }
@@ -617,18 +617,18 @@ NTSTATUS NTAPI Catch_NtCreateProcess(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateProcess\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%u,", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"parent_process\":%llu,", ParentProcess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"inherit_table\":%d,", InheritObjectTable);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateProcess\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%u,", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"parent_process\":%llu,", ParentProcess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"inherit_table\":%d,", InheritObjectTable);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return Real_NtCreateProcess(ProcessHandle, DesiredAccess, ObjectAttributes, ParentProcess, InheritObjectTable, SectionHandle, DebugPort, ExceptionPort);
@@ -668,19 +668,19 @@ NTSTATUS NTAPI Catch_NtCreateThread(
         HANDLE rThreadHandle = (ThreadHandle != NULL) ? *ThreadHandle : NULL;
 
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateThread\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", rThreadHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"suspended\":%llu,", CreateSuspended);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"unique_process\":%llu,", rUniqueProcess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"unique_thread\":%llu,", rUniqueThread);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateThread\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", rThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"suspended\":%llu,", CreateSuspended);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"unique_process\":%llu,", rUniqueProcess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"unique_thread\":%llu,", rUniqueThread);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return ret;
@@ -724,18 +724,18 @@ NTSTATUS NTAPI Catch_NtCreateThreadEx(
         HANDLE rThreadHandle = (ThreadHandle != NULL) ? *ThreadHandle : NULL;
 
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateThreadEx\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", rThreadHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"start_routine\":%llu,", StartRoutine);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"argument\":%llu", Argument);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateThreadEx\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", rThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"start_routine\":%llu,", StartRoutine);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"argument\":%llu", Argument);
         //offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return ret;
@@ -762,18 +762,18 @@ NTSTATUS NTAPI Catch_NtOpenProcess(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtOpenProcess\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_process\":%llu,", ClientId->UniqueProcess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_thread\":%llu,", ClientId->UniqueThread);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtOpenProcess\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_process\":%llu,", ClientId->UniqueProcess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_thread\":%llu,", ClientId->UniqueThread);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return Real_NtOpenProcess(ProcessHandle, DesiredAccess, ObjectAttributes, ClientId);
@@ -798,15 +798,15 @@ NTSTATUS NTAPI Catch_NtLoadDriver(
         Unicodestring2wcharAlloc(DriverServiceName, wDriverServiceName, WIDE_SERVICE_NAME_LEN);
 
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtLoadDriver;\"");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"driver_service_name\":\"%ls\",", wDriverServiceName);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtLoadDriver;\"");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"driver_service_name\":\"%ls\",", wDriverServiceName);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return Real_NtLoadDriver(DriverServiceName);
@@ -853,22 +853,22 @@ NTSTATUS NTAPI Catch_NtCreateNamedPipeFile(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateNamedPipeFile\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateNamedPipeFile\",");
         
-        //offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pipe_handle\":%lld,", NamedPipeFileHandle);
+        //offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pipe_handle\":%lld,", NamedPipeFileHandle);
         
         // beware of the following 4
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"share_access\":%lu,", ShareAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pipe_type\":%lu,", NamedPipeType);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"read_mode\":%lu", ReadMode);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"share_access\":%lu,", ShareAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pipe_type\":%lu,", NamedPipeType);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"read_mode\":%lu", ReadMode);
         
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return Real_NtCreateNamedPipeFile(NamedPipeFileHandle, DesiredAccess, ObjectAttributes, IoStatusBlock, ShareAccess, CreateDisposition, CreateOptions, NamedPipeType, ReadMode, CompletionMode, MaximumInstances, InboundQuota, OutboundQuota, DefaultTimeout);
@@ -894,18 +894,18 @@ NTSTATUS NTAPI Catch_NtOpenThread(
     char buf[DATA_BUFFER_SIZE] = "";
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtOpenThread\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", ThreadHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_process\":%llu,", ClientId->UniqueProcess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_thread\":%llu,", ClientId->UniqueThread);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtOpenThread\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%lld,", ThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_process\":%llu,", ClientId->UniqueProcess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"client_id_thread\":%llu,", ClientId->UniqueThread);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return Real_NtOpenThread(ThreadHandle, DesiredAccess, ObjectAttributes, ClientId);
@@ -942,20 +942,20 @@ NTSTATUS NTAPI Catch_NtCreateSection(
         HANDLE SectionHandleValue = (SectionHandle != NULL) ? *SectionHandle : NULL;
 
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateSection\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_handle\":%llu,", (unsigned long long) SectionHandleValue);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"max_size\":%llu,", MaximumSize);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"page_protection\":%lu,", SectionPageProtection);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"alloc_attributes\":%lu,", AllocationAttributes);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"file_handle\":%llu,", (unsigned long long) FileHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateSection\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_handle\":%llu,", (unsigned long long) SectionHandleValue);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"access_mask\":%lu,", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"max_size\":%llu,", MaximumSize);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"page_protection\":%lu,", SectionPageProtection);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"alloc_attributes\":%lu,", AllocationAttributes);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"file_handle\":%llu,", (unsigned long long) FileHandle);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return ret;
@@ -992,21 +992,21 @@ NTSTATUS NTAPI Catch_NtCreateProcessEx(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateProcessEx\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long) ProcessHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"parent_process\":%llu,", (unsigned long long) ParentProcess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"flags\":%lu,", Flags);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_handle\":%llu,", (unsigned long long) SectionHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"debug_port\":%llu,", (unsigned long long) DebugPort);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"exception_port\":%llu,", (unsigned long long) ExceptionPort);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"in_job\":%d,", InJob);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateProcessEx\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long) ProcessHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"parent_process\":%llu,", (unsigned long long) ParentProcess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"flags\":%lu,", Flags);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"section_handle\":%llu,", (unsigned long long) SectionHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"debug_port\":%llu,", (unsigned long long) DebugPort);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"exception_port\":%llu,", (unsigned long long) ExceptionPort);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"in_job\":%d,", InJob);
         offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
     return Real_NtCreateProcessEx(ProcessHandle, DesiredAccess, ObjectAttributes, ParentProcess, Flags, SectionHandle, DebugPort, ExceptionPort, InJob);
@@ -1040,16 +1040,16 @@ NTSTATUS NTAPI Catch_NtCreateEvent(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateEvent\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"desired_access\":%lu,", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"event_type\":%d,", EventType);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"initial_state\":%d", InitialState);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateEvent\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"desired_access\":%lu,", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"event_type\":%d,", EventType);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"initial_state\":%d", InitialState);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
         SendDllPipe(buf);
     }
@@ -1082,15 +1082,15 @@ NTSTATUS NTAPI Catch_NtCreateTimer(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateTimer\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"desired_access\":%lu,", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"timer_type\":%d", TimerType);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateTimer\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"desired_access\":%lu,", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"timer_type\":%d", TimerType);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
         SendDllPipe(buf);
     }
@@ -1120,15 +1120,15 @@ NTSTATUS NTAPI Catch_NtCreateTimer2(
 
     if (HooksInitialized) { // dont log our own hooking
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateTimer2\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"attributes\":%lu,", Attributes);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"desired_access\":%lu", DesiredAccess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtCreateTimer2\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"attributes\":%lu,", Attributes);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"desired_access\":%lu", DesiredAccess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
         SendDllPipe(buf);
     }
@@ -1162,13 +1162,13 @@ NTSTATUS NTAPI Catch_NtCreateRemoteThread(
 
     if (HooksInitialized) { // Avoid logging internal operations
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "func:CreateRemoteThread,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "handle:%llu,", hProcess);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "start_address:%lu", lpStartAddress);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "func:CreateRemoteThread,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "handle:%llu,", hProcess);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "start_address:%lu", lpStartAddress);
 
         SendDllPipe(buf);
     }
@@ -1201,12 +1201,12 @@ NTSTATUS NTAPI Hooked_NtQueryInformationThread (
 
     if (HooksInitialized) { // Avoid logging internal operations
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "func:QueryInformationThread,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "thread_handle:%llu,", ThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "func:QueryInformationThread,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "thread_handle:%llu,", ThreadHandle);
 
         SendDllPipe(buf);
     }
@@ -1238,13 +1238,13 @@ NTSTATUS NTAPI Hooked_NtSetInformationThread(
 
     if (HooksInitialized) { // Avoid logging internal operations
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "func:SetInformationThread,");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "thread_handle:%llu,", ThreadHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "ThreadInformationClass:%lu,", ThreadInformationClass);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "type:dll,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "time:%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "pid:%lu,", GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "tid:%lu,", GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "func:SetInformationThread,");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "thread_handle:%llu,", ThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "ThreadInformationClass:%lu,", ThreadInformationClass);
 
         SendDllPipe(buf);
     }
@@ -1272,14 +1272,14 @@ NTSTATUS NTAPI Catch_NtResumeThread(
 
     if (HooksInitialized) { // Avoid logging internal operations
         int offset = 0;
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", GetCurrentProcessId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", GetCurrentThreadId());
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtResumeThread\",");
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%llu", (unsigned long long)ThreadHandle);
-        offset += sprintf_s(buf + offset, DATA_BUFFER_SIZE - offset, "}");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", GetCurrentProcessId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", GetCurrentThreadId());
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtResumeThread\",");
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"thread_handle\":%llu", (unsigned long long)ThreadHandle);
+        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
         SendDllPipe(buf);
     }
 
@@ -1301,9 +1301,9 @@ DWORD WINAPI InitHooksThread(LPVOID param) {
     char start_str[STARTSTOP_LEN] = { 0 };
     char stop_str[STARTSTOP_LEN] = { 0 };
 
-    snprintf(start_str, STARTSTOP_LEN, "{\"type\":\"dll\",\"func\":\"hooking_start\",\"pid\":%lu,\"tid\":%lu}",
+    FormatBuffer(start_str, STARTSTOP_LEN, "{\"type\":\"dll\",\"func\":\"hooking_start\",\"pid\":%lu,\"tid\":%lu}",
         (DWORD)GetCurrentProcessId(), (DWORD)GetCurrentThreadId());
-    snprintf(stop_str, STARTSTOP_LEN, "{\"type\":\"dll\",\"func\":\"hooking_finished\",\"pid\":%lu,\"tid\":%lu}",
+    FormatBuffer(stop_str, STARTSTOP_LEN, "{\"type\":\"dll\",\"func\":\"hooking_finished\",\"pid\":%lu,\"tid\":%lu}",
         (DWORD)GetCurrentProcessId(), (DWORD)GetCurrentThreadId());
 
     LOG_A(LOG_INFO, "Injected DLL Detours Main thread started on pid %lu  threadid %lu",

@@ -56,6 +56,17 @@ BOOL InitializeHooksOnProcessAttach() {
     return TRUE;
 }
 
+int FormatBuffer(char* buffer, size_t size, const char* format, ...) {
+    if (buffer == NULL || size == 0 || format == NULL) {
+        return -1;
+    }
+    va_list args;
+    va_start(args, format);
+    int result = vFormatBuffer(buffer, size, format, args);
+    va_end(args);
+    return result;
+}
+
 typedef enum _MEMORY_INFORMATION_CLASS {
     MemoryBasicInformation
 } MEMORY_INFORMATION_CLASS;
@@ -316,7 +327,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
 
         didWalk = 1;
         ProcessAddrInfoRet processAddrInfoRet = ProcessAddrInfo(hProcess, (PVOID) address);
-        w = sprintf_s(buf, buf_size, "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
+        w = FormatBuffer(buf, buf_size, "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
             n, 
             address, 
             (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,

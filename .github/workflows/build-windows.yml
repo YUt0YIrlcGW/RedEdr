@@ -85,6 +85,7 @@ jobs:
             'DllEventRefreshesIncompleteImageCache',
             'FailedProcessOpenIsNotRepeated',
             'ProcessAttachDoesNotInitializeInline',
+            'NativeFormattingAvoidsCrtAllocations',
             'ReusedPidStartsWithEmptyInjectionState',
             'TargetRefreshClearsPreviousObservation',
             'ReusedPidRefreshesCachedIdentity'
