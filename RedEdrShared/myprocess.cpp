@@ -193,7 +193,16 @@ Process* MakeProcess(DWORD pid, std::vector<std::string> targetNames) {
 }
 
 
+#ifdef _UNITTEST
+static int processOpenCallCount = 0;
+void ResetProcessOpenCallCountForTest() { processOpenCallCount = 0; }
+int GetProcessOpenCallCountForTest() { return processOpenCallCount; }
+#endif
+
 BOOL Process::OpenTarget() {
+#ifdef _UNITTEST
+    processOpenCallCount++;
+#endif
     hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, id);
     if (!hProcess) {
         LOG_A(LOG_WARNING, "Could not open process pid: %lu error %lu", id, GetLastError());

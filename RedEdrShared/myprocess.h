@@ -54,3 +54,8 @@ private:
 
 Process* MakeProcess(DWORD pid, std::vector<std::string> targetNames);
 BOOL GetProcessCreationTime(DWORD pid, ULONGLONG* creationTime);
+
+#ifdef _UNITTEST
+void ResetProcessOpenCallCountForTest();
+int GetProcessOpenCallCountForTest();
+#endif

@@ -202,11 +202,11 @@ namespace UnitTests
         // BUG-REDEDR-AUGMENT-FAILURE-STORM-01 / TC-REDEDR-AUGMENT-FAILURE-STORM-01
         TEST_METHOD(FailedProcessOpenIsNotRepeated)
         {
+            ResetProcessOpenCallCountForTest();
             Process process(0xFFFFFFFF);
             Assert::IsFalse(process.AugmentInfo());
-            SetLastError(ERROR_SUCCESS);
             Assert::IsFalse(process.AugmentInfo());
-            Assert::AreEqual((DWORD)ERROR_SUCCESS, GetLastError());
+            Assert::AreEqual(1, GetProcessOpenCallCountForTest());
         }
 
 #ifdef _DEBUG
