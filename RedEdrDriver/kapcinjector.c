@@ -275,7 +275,12 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 	UNREFERENCED_PARAMETER(NormalRoutine);
 	UNREFERENCED_PARAMETER(Context);
 
-	if (*SystemArgument1 == NULL) {
+	PVOID notificationBase = SystemArgument1 ? *SystemArgument1 : NULL;
+	SIZE_T notificationSize = SystemArgument2 ? (SIZE_T)*SystemArgument2 : 0;
+	LOG_A(LOG_INFO, "Kapc kernel APC entry: tid=%u base=0x%llx size=%llu irql=%u",
+		(ULONG)(ULONG_PTR)PsGetCurrentThreadId(), (unsigned long long)(ULONG_PTR)notificationBase,
+		(unsigned long long)notificationSize, (ULONG)KeGetCurrentIrql());
+	if (notificationBase == NULL) {
 		ExFreePool(Apc);
 		KapcInjectionFailed(PsGetCurrentProcessId());
 		return;
@@ -294,8 +299,8 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 	// 2) Pass the the current process to the structure
 	Sf.Process = IoGetCurrentProcess();
 	Sf.ProcessId = (ULONG)(ULONG_PTR)PsGetCurrentProcessId();
-	Sf.NotificationImageBase = *SystemArgument1;
-	Sf.NotificationImageSize = (SIZE_T)*SystemArgument2;
+	Sf.NotificationImageBase = notificationBase;
+	Sf.NotificationImageSize = notificationSize;
 	// Notification values are only an early-start fallback.
 	// 4) Initialize the notification event
 	KeInitializeEvent(&Sf.Event, NotificationEvent, FALSE);
@@ -527,8 +532,10 @@ int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_I
 		return 0;
 	}
 	KeInitializeApc(Apc, KeGetCurrentThread(), OriginalApcEnvironment, (PKKERNEL_ROUTINE)APCInjectorRoutine, 0, 0, KernelMode, 0);
-	LOG_A(LOG_INFO, "Kapc queue kernel APC: pid=%u tid=%u",
-		(ULONG)(ULONG_PTR)ProcessId, (ULONG)(ULONG_PTR)PsGetCurrentThreadId());
+	LOG_A(LOG_INFO, "Kapc queue kernel APC: pid=%u tid=%u base=0x%llx size=%llu irql=%u",
+		(ULONG)(ULONG_PTR)ProcessId, (ULONG)(ULONG_PTR)PsGetCurrentThreadId(),
+		(unsigned long long)(ULONG_PTR)pImageInfo->ImageBase, (unsigned long long)pImageInfo->ImageSize,
+		(ULONG)KeGetCurrentIrql());
 	if (!KeInsertQueueApc(Apc, pImageInfo->ImageBase, (PVOID)pImageInfo->ImageSize, IO_NO_INCREMENT)) {
 		ExFreePool(Apc);
 		return 0;
