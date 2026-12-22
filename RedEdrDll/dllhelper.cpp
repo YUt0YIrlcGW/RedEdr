@@ -35,7 +35,24 @@ void SetThreadCreationCallbacksForTest(CreateThreadForTestFn createThread, Close
 #endif
 
 BOOL InitializeHooksOnProcessAttach() {
-    InitHooksThread(NULL);
+#ifdef _UNITTEST
+    if (createThreadForTest) {
+        HANDLE thread = createThreadForTest(NULL, 0, InitHooksThread, NULL, 0, NULL);
+        if (thread == NULL) {
+            return FALSE;
+        }
+        if (closeHandleForTest) {
+            closeHandleForTest(thread);
+        }
+        return TRUE;
+    }
+#endif
+    // BUG-REDEDR-CRT-STARTUP-01: initialization must run after CRT/loader startup completes.
+    HANDLE thread = CreateThread(NULL, 0, InitHooksThread, NULL, 0, NULL);
+    if (thread == NULL) {
+        return FALSE;
+    }
+    CloseHandle(thread);
     return TRUE;
 }
 
