@@ -7,6 +7,7 @@
 // from https://github.com/0xOvid/RootkitDiaries/
 
 NTKERNELAPI PPEB NTAPI PsGetProcessPeb(PEPROCESS Process);
+NTKERNELAPI BOOLEAN NTAPI KeAlertThread(PKTHREAD Thread, KPROCESSOR_MODE AlertMode);
 NTKERNELAPI NTSTATUS NTAPI MmCopyVirtualMemory(
 	PEPROCESS SourceProcess,
 	PVOID SourceAddress,
@@ -241,8 +242,9 @@ NTSTATUS DllInject(PEPROCESS PeProcess, PETHREAD PeThread, fnLoadLibraryExA Load
 		ZwClose(hProcess);
 		return STATUS_UNSUCCESSFUL;
 	}
-	LOG_A(LOG_INFO, "DllInject user APC queued: tid=%u function=%p",
-		(ULONG)(ULONG_PTR)PsGetThreadId(PeThread), (PVOID)LoadLibraryExA);
+	BOOLEAN alerted = KeAlertThread(PeThread, UserMode);
+	LOG_A(LOG_INFO, "DllInject user APC queued: tid=%u function=%p alerted=%u",
+		(ULONG)(ULONG_PTR)PsGetThreadId(PeThread), (PVOID)LoadLibraryExA, alerted);
 	ZwClose(hProcess);
 	return STATUS_SUCCESS;
 }
@@ -531,5 +533,8 @@ int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_I
 		ExFreePool(Apc);
 		return 0;
 	}
+	BOOLEAN alerted = KeAlertThread(KeGetCurrentThread(), UserMode);
+	LOG_A(LOG_INFO, "Kapc kernel APC alert: tid=%u alerted=%u",
+		(ULONG)(ULONG_PTR)PsGetCurrentThreadId(), alerted);
 	return 1;
 }
