@@ -2,6 +2,7 @@
 #include <ntifs.h>
 #include <ntimage.h>
 #include "utils.h"
+#include "kapcinjector.h"
 #include "../Shared/common.h"
 // from https://github.com/0xOvid/RootkitDiaries/
 
@@ -79,6 +80,8 @@ typedef PVOID(*fnLoadLibraryExA)(
 	ULONG dwFlag
 	);
 
+static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PVOID notificationImageBase, SIZE_T notificationImageSize);
+
 typedef struct _INJECTION_DATA // _SIRIFEF_INJECTION_DATA in article
 {
 	BOOLEAN Executing;
@@ -87,6 +90,8 @@ typedef struct _INJECTION_DATA // _SIRIFEF_INJECTION_DATA in article
 	KEVENT Event;
 	WORK_QUEUE_ITEM WorkItem;
 	ULONG ProcessId;
+	PVOID NotificationImageBase;
+	SIZE_T NotificationImageSize;
 	fnLoadLibraryExA LoadLibraryExA;
 } INJECTION_DATA, * P_INJECTION_DATA;
 
@@ -246,10 +251,14 @@ VOID WorkerRoutine(PVOID Context)
 {
 	P_INJECTION_DATA injection = (P_INJECTION_DATA)Context;
 	LOG_A(LOG_INFO, "DllInject worker: target_tid=%u", (ULONG)(ULONG_PTR)PsGetThreadId(injection->Ethread));
-	NTSTATUS status = DllInject(injection->Process, injection->Ethread, injection->LoadLibraryExA);
+	injection->LoadLibraryExA = ResolveLoadLibraryExA(
+		(HANDLE)(ULONG_PTR)injection->ProcessId, injection->NotificationImageBase, injection->NotificationImageSize);
+	NTSTATUS status = injection->LoadLibraryExA == NULL ? STATUS_NOT_FOUND :
+		DllInject(injection->Process, injection->Ethread, injection->LoadLibraryExA);
 	if (!NT_SUCCESS(status)) {
 		LOG_A(LOG_ERROR, "DllInject failed: pid=%u status=0x%08X",
-			(ULONG)(ULONG_PTR)PsGetProcessId(injection->Process), status);
+			injection->ProcessId, status);
+		KapcInjectionFailed((HANDLE)(ULONG_PTR)injection->ProcessId);
 	}
 	KeSetEvent(&injection->Event, (KPRIORITY)0, FALSE);
 	return;
@@ -262,11 +271,11 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 {
 	UNREFERENCED_PARAMETER(Apc);
 	UNREFERENCED_PARAMETER(NormalRoutine);
-	UNREFERENCED_PARAMETER(SystemArgument2);
 	UNREFERENCED_PARAMETER(Context);
 
 	if (*SystemArgument1 == NULL) {
 		ExFreePool(Apc);
+		KapcInjectionFailed(PsGetCurrentProcessId());
 		return;
 	}
 
@@ -282,9 +291,10 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 	Sf.Ethread = KeGetCurrentThread();
 	// 2) Pass the the current process to the structure
 	Sf.Process = IoGetCurrentProcess();
-	Sf.LoadLibraryExA = (fnLoadLibraryExA)*SystemArgument1;
-	// 3) Pass the current process id to the structure
-	//Sf.ProcessId = PsGetCurrentProcessId();
+	Sf.ProcessId = (ULONG)(ULONG_PTR)PsGetCurrentProcessId();
+	Sf.NotificationImageBase = *SystemArgument1;
+	Sf.NotificationImageSize = (SIZE_T)*SystemArgument2;
+	// Notification values are only an early-start fallback.
 	// 4) Initialize the notification event
 	KeInitializeEvent(&Sf.Event, NotificationEvent, FALSE);
 
@@ -444,10 +454,7 @@ static PVOID CustomGetProcAddress(PVOID pModuleBase, SIZE_T imageSize) {
 }
 
 // BUG-UNHOOK-01: notification images may be temporary mappings; use the loaded module.
-static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pImageInfo, BOOLEAN allowNotificationImage) {
-	if (pImageInfo == NULL) {
-		return NULL;
-	}
+static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PVOID notificationImageBase, SIZE_T notificationImageSize) {
 	PEPROCESS process = NULL;
 	NTSTATUS status = PsLookupProcessByProcessId(ProcessId, &process);
 	if (!NT_SUCCESS(status)) {
@@ -459,9 +466,9 @@ static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pIma
 	SIZE_T imageSize = 0;
 	BOOLEAN canUseNotificationImage = FALSE;
 	status = KapcFindLoadedKernel32(process, &imageBase, &imageSize, &canUseNotificationImage);
-	if (NT_SUCCESS(status) && imageBase == NULL && canUseNotificationImage && allowNotificationImage) {
-		imageBase = pImageInfo->ImageBase;
-		imageSize = pImageInfo->ImageSize;
+	if (NT_SUCCESS(status) && imageBase == NULL && canUseNotificationImage) {
+		imageBase = notificationImageBase;
+		imageSize = notificationImageSize;
 	}
 
 	fnLoadLibraryExA loadLibraryExA = NULL;
@@ -489,7 +496,7 @@ static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PIMAGE_INFO pIma
 	else if (NT_SUCCESS(parseStatus)) {
 		parseStatus = STATUS_INVALID_IMAGE_FORMAT;
 	}
-	if (loadLibraryExA == NULL && (allowNotificationImage || imageBase != NULL || !NT_SUCCESS(status))) {
+	if (loadLibraryExA == NULL && (imageBase != NULL || !NT_SUCCESS(status))) {
 		LOG_A(LOG_WARNING, "Kapc resolve failed: pid=%u status=0x%08X base=%p size=%llu",
 			(ULONG)(ULONG_PTR)ProcessId, parseStatus, imageBase, (unsigned long long)imageSize);
 	}
@@ -509,10 +516,7 @@ int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_I
 	WCHAR kernel32mask[] = L"*\\KERNEL32.DLL";
 	UNICODE_STRING kernel32unicodeString;
 	RtlInitUnicodeString(&kernel32unicodeString, kernel32mask);
-	// The initial kernel32 notification can precede its loader entry; later images retry.
-	BOOLEAN isKernel32Notification = FsRtlIsNameInExpression(&kernel32unicodeString, ImageName, TRUE, NULL);
-	fnLoadLibraryExA loadLibraryExA = ResolveLoadLibraryExA(ProcessId, pImageInfo, isKernel32Notification);
-	if (loadLibraryExA == NULL) {
+	if (!(FsRtlIsNameInExpression(&kernel32unicodeString, ImageName, TRUE, NULL))) {
 		return 0;
 	}
 
@@ -523,7 +527,7 @@ int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_I
 	KeInitializeApc(Apc, KeGetCurrentThread(), OriginalApcEnvironment, (PKKERNEL_ROUTINE)APCInjectorRoutine, 0, 0, KernelMode, 0);
 	LOG_A(LOG_INFO, "Kapc queue kernel APC: pid=%u tid=%u",
 		(ULONG)(ULONG_PTR)ProcessId, (ULONG)(ULONG_PTR)PsGetCurrentThreadId());
-	if (!KeInsertQueueApc(Apc, (PVOID)loadLibraryExA, 0, IO_NO_INCREMENT)) {
+	if (!KeInsertQueueApc(Apc, pImageInfo->ImageBase, (PVOID)pImageInfo->ImageSize, IO_NO_INCREMENT)) {
 		ExFreePool(Apc);
 		return 0;
 	}

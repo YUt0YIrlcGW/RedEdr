@@ -464,6 +464,13 @@ void CreateThreadNotifyRoutine(HANDLE ProcessId, HANDLE ThreadId, BOOLEAN Create
 }
 
 
+void KapcInjectionFailed(HANDLE ProcessId) {
+    PPROCESS_INFO processInfo = LookupProcessInfo(ProcessId);
+    if (processInfo != NULL) {
+        InterlockedExchange(&processInfo->injected, 0);
+    }
+}
+
 // For: PsSetLoadImageNotifyRoutine
 void LoadImageNotifyRoutine(PUNICODE_STRING FullImageName, HANDLE ProcessId, PIMAGE_INFO ImageInfo) {
     UNREFERENCED_PARAMETER(ImageInfo);
@@ -505,7 +512,7 @@ void LoadImageNotifyRoutine(PUNICODE_STRING FullImageName, HANDLE ProcessId, PIM
             if (InterlockedCompareExchange(&processInfo->injected, 1, 0) == 0) {
                 int result = KapcInjectDll(FullImageName, ProcessId, ImageInfo);
                 if (result) {
-                    LOG_A(LOG_INFO, "Injected DLL into pid: %d", ProcessId);
+                    LOG_A(LOG_INFO, "Queued DLL injection into pid: %d", ProcessId);
                 } else {
                     // Reset so injection can be retried on the next image load.
                     InterlockedExchange(&processInfo->injected, 0);
