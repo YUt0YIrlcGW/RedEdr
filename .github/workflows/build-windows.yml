@@ -82,6 +82,7 @@ jobs:
             'CallstackSerializesConcurrentDbgHelpCalls',
             'CallstackDoesNotReenterDbgHelp',
             'ProcessAddrInfoAvoidsDebugContainerAllocations',
+            'DllEventRefreshesIncompleteImageCache',
             'ReusedPidStartsWithEmptyInjectionState',
             'TargetRefreshClearsPreviousObservation',
             'ReusedPidRefreshesCachedIdentity'

@@ -52,3 +52,16 @@ void AugmentEventWithMemAddrInfo(nlohmann::json& j, Process *process) {
     }
 }
 
+bool HasUnresolvedImageCallstack(const nlohmann::json& j) {
+    if (!j.contains("callstack") || !j["callstack"].is_array()) {
+        return false;
+    }
+    for (const auto& frame : j["callstack"]) {
+        if (frame.is_object() && frame.value("type", "") == "IMAGE" &&
+            frame.value("addr_info", "") == "NOT_IMAGE") {
+            return true;
+        }
+    }
+    return false;
+}
+

@@ -192,13 +192,19 @@ void EventProcessor::AnalyzeEventJson(nlohmann::json& j) {
             // Check if we need to gather the detailed information about the process
             // If yes (not done before), do it and log it
             if (!process->augmented) {
-                process->AugmentInfo();
-                process->augmented = true;
-                LogInitialProcessInfo(process);
+                process->augmented = process->AugmentInfo();
+                if (process->augmented) {
+                    LogInitialProcessInfo(process);
+                }
             }
 
             // Augment the JSON Event with memory info
             AugmentEventWithMemAddrInfo(j, process);
+            // BUG-REDEDR-CALLSTACK-CACHE-01: the first enumeration can precede DLL loader list insertion.
+            if (process->augmented && HasUnresolvedImageCallstack(j) && process->AugmentInfo()) {
+                process->augmented = TRUE;
+                AugmentEventWithMemAddrInfo(j, process);
+            }
         }
 
         // Handle process_modules event to update ProcessResolver

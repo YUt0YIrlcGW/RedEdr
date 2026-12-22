@@ -3,6 +3,7 @@
 #include "CppUnitTest.h"
 
 #include "event_processor.h"
+#include "event_augmenter.h"
 #include "process_resolver.h"
 #include "utils.h"
 #include "json.hpp"
@@ -81,6 +82,9 @@ namespace UnitTests
             std::string symbol = frame["addr_info"].get<std::string>();
             Assert::IsFalse(symbol.empty());
             Assert::AreNotEqual("NOT_IMAGE", symbol.c_str());
+            event["callstack"][0]["type"] = "PRIVATE";
+            event["callstack"][0]["addr_info"] = "NOT_IMAGE";
+            Assert::IsFalse(HasUnresolvedImageCallstack(event));
         }
 
         // BUG-024: a target change must discover a process created after the initial cache.

@@ -135,7 +135,13 @@ bool Process::AugmentInfo() {
     processPebInfoRet = ProcessPebInfo(GetHandle());
 
     // Loaded modules
-    processLoadedDlls = ProcessEnumerateModules(GetHandle());
+    std::vector<ProcessLoadedDll> loadedDlls = ProcessEnumerateModules(GetHandle());
+    if (loadedDlls.empty()) {
+        CloseTarget();
+        return FALSE;
+    }
+    processLoadedDlls.swap(loadedDlls);
+    memStatic.ResetData();
     for (auto processLoadedDll : processLoadedDlls) {
         try {
             std::vector<ModuleSection> moduleSections = EnumerateModuleSections(
