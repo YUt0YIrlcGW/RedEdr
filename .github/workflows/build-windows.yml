@@ -141,6 +141,7 @@ jobs:
             Copy-Item C:\RedEdr\RedEdrDriver.pdb $artifactDir
             Copy-Item C:\RedEdr\RedEdr.exe $artifactDir
             Copy-Item C:\RedEdr\RedEdrDll.dll $artifactDir
+            Copy-Item C:\RedEdr\RedEdrDll.pdb $artifactDir
             Copy-Item RedEdrDriver\RedEdrDriver.inf $artifactDir
             Copy-Item RedEdrDriver\Server2019SmokeTest.ps1 $artifactDir
           }
