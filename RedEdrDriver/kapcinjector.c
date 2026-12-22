@@ -144,6 +144,7 @@ VOID NTAPI APCKernelRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID* S
 	UNREFERENCED_PARAMETER(SysArg1);
 	UNREFERENCED_PARAMETER(SysArg2);
 	UNREFERENCED_PARAMETER(Context);
+	LOG_A(LOG_INFO, "DllInject user APC delivered: tid=%u", (ULONG)(ULONG_PTR)PsGetCurrentThreadId());
 	ExFreePool(Apc);
 	return;
 }
@@ -235,6 +236,8 @@ NTSTATUS DllInject(PEPROCESS PeProcess, PETHREAD PeThread, fnLoadLibraryExA Load
 		ZwClose(hProcess);
 		return STATUS_UNSUCCESSFUL;
 	}
+	LOG_A(LOG_INFO, "DllInject user APC queued: tid=%u function=%p",
+		(ULONG)(ULONG_PTR)PsGetThreadId(PeThread), (PVOID)LoadLibraryExA);
 	ZwClose(hProcess);
 	return STATUS_SUCCESS;
 }
@@ -242,6 +245,7 @@ NTSTATUS DllInject(PEPROCESS PeProcess, PETHREAD PeThread, fnLoadLibraryExA Load
 VOID WorkerRoutine(PVOID Context)
 {
 	P_INJECTION_DATA injection = (P_INJECTION_DATA)Context;
+	LOG_A(LOG_INFO, "DllInject worker: target_tid=%u", (ULONG)(ULONG_PTR)PsGetThreadId(injection->Ethread));
 	NTSTATUS status = DllInject(injection->Process, injection->Ethread, injection->LoadLibraryExA);
 	if (!NT_SUCCESS(status)) {
 		LOG_A(LOG_ERROR, "DllInject failed: pid=%u status=0x%08X",
@@ -266,6 +270,7 @@ VOID NTAPI APCInjectorRoutine(PKAPC Apc, PKNORMAL_ROUTINE* NormalRoutine, PVOID*
 		return;
 	}
 
+	LOG_A(LOG_INFO, "Kapc kernel APC: tid=%u", (ULONG)(ULONG_PTR)PsGetCurrentThreadId());
 	KdPrint(("[+] APCInjectorRoutine\n"));
 	
 	// The APCInjectorRoutine Initializes the SIRIFEF_INJECTION_DATA structure and frees the apc value everytime its called.
@@ -516,6 +521,8 @@ int KapcInjectDll(IN PUNICODE_STRING ImageName, IN HANDLE ProcessId, IN PIMAGE_I
 		return 0;
 	}
 	KeInitializeApc(Apc, KeGetCurrentThread(), OriginalApcEnvironment, (PKKERNEL_ROUTINE)APCInjectorRoutine, 0, 0, KernelMode, 0);
+	LOG_A(LOG_INFO, "Kapc queue kernel APC: pid=%u tid=%u",
+		(ULONG)(ULONG_PTR)ProcessId, (ULONG)(ULONG_PTR)PsGetCurrentThreadId());
 	if (!KeInsertQueueApc(Apc, (PVOID)loadLibraryExA, 0, IO_NO_INCREMENT)) {
 		ExFreePool(Apc);
 		return 0;
