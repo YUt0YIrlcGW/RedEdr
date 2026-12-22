@@ -58,15 +58,136 @@ BOOL InitializeHooksOnProcessAttach() {
     return TRUE;
 }
 
+static bool FormatAppend(char* buffer, size_t size, size_t* used, const char* text, size_t length) {
+    if (*used >= size || length >= size - *used) {
+        return false;
+    }
+    if (length != 0) {
+        memcpy(buffer + *used, text, length);
+    }
+    *used += length;
+    buffer[*used] = '\0';
+    return true;
+}
+
+static bool FormatAppendChar(char* buffer, size_t size, size_t* used, char value) {
+    return FormatAppend(buffer, size, used, &value, 1);
+}
+
+static bool FormatAppendNumber(char* buffer, size_t size, size_t* used, long long value, int base = 10) {
+    char text[32];
+    auto result = std::to_chars(text, text + sizeof(text), value, base);
+    if (result.ec != std::errc()) {
+        return false;
+    }
+    return FormatAppend(buffer, size, used, text, static_cast<size_t>(result.ptr - text));
+}
+
+static bool FormatAppendNumber(char* buffer, size_t size, size_t* used, unsigned long long value, int base = 10) {
+    char text[32];
+    auto result = std::to_chars(text, text + sizeof(text), value, base);
+    if (result.ec != std::errc()) {
+        return false;
+    }
+    return FormatAppend(buffer, size, used, text, static_cast<size_t>(result.ptr - text));
+}
+
+static bool FormatAppendText(char* buffer, size_t size, size_t* used, const char* text) {
+    if (text == NULL) {
+        text = "(null)";
+    }
+    return FormatAppend(buffer, size, used, text, strlen(text));
+}
+
+static bool FormatAppendWide(char* buffer, size_t size, size_t* used, const wchar_t* text) {
+    if (text == NULL) {
+        return FormatAppendText(buffer, size, used, "(null)");
+    }
+    if (*used >= size) {
+        return false;
+    }
+    int written = WideCharToMultiByte(CP_ACP, 0, text, -1, buffer + *used, static_cast<int>(size - *used), NULL, NULL);
+    if (written <= 0) {
+        return false;
+    }
+    *used += static_cast<size_t>(written - 1);
+    return true;
+}
+
 int FormatBuffer(char* buffer, size_t size, const char* format, ...) {
     if (buffer == NULL || size == 0 || format == NULL) {
         return -1;
     }
+    buffer[0] = '\0';
+    size_t used = 0;
+    const char* current = format;
+    bool valid = true;
     va_list args;
     va_start(args, format);
-    int result = vsprintf_s(buffer, size, format, args);
+    while (valid && *current != '\0') {
+        if (*current != '%') {
+            valid = FormatAppendChar(buffer, size, &used, *current);
+            current++;
+            continue;
+        }
+        if (current[1] == '%') {
+            valid = FormatAppendChar(buffer, size, &used, '%');
+            current += 2;
+        }
+        else if (strncmp(current, "%ls", 3) == 0) {
+            valid = FormatAppendWide(buffer, size, &used, va_arg(args, wchar_t*));
+            current += 3;
+        }
+        else if (strncmp(current, "%lld", 4) == 0) {
+            valid = FormatAppendNumber(buffer, size, &used, va_arg(args, long long));
+            current += 4;
+        }
+        else if (strncmp(current, "%llu", 4) == 0) {
+            valid = FormatAppendNumber(buffer, size, &used, va_arg(args, unsigned long long));
+            current += 4;
+        }
+        else if (strncmp(current, "%ld", 3) == 0) {
+            valid = FormatAppendNumber(buffer, size, &used, static_cast<long long>(va_arg(args, long)));
+            current += 3;
+        }
+        else if (strncmp(current, "%lu", 3) == 0) {
+            valid = FormatAppendNumber(buffer, size, &used, static_cast<unsigned long long>(va_arg(args, unsigned long)));
+            current += 3;
+        }
+        else if (strncmp(current, "%lx", 3) == 0) {
+            valid = FormatAppendNumber(buffer, size, &used, static_cast<unsigned long long>(va_arg(args, unsigned long)), 16);
+            current += 3;
+        }
+        else if (strncmp(current, "%zu", 3) == 0) {
+            valid = FormatAppendNumber(buffer, size, &used, static_cast<unsigned long long>(va_arg(args, size_t)));
+            current += 3;
+        }
+        else if (current[1] == 'd' || current[1] == 'i') {
+            valid = FormatAppendNumber(buffer, size, &used, static_cast<long long>(va_arg(args, int)));
+            current += 2;
+        }
+        else if (current[1] == 'u') {
+            valid = FormatAppendNumber(buffer, size, &used, static_cast<unsigned long long>(va_arg(args, unsigned int)));
+            current += 2;
+        }
+        else if (current[1] == 'x') {
+            valid = FormatAppendNumber(buffer, size, &used, static_cast<unsigned long long>(va_arg(args, unsigned int)), 16);
+            current += 2;
+        }
+        else if (current[1] == 's') {
+            valid = FormatAppendText(buffer, size, &used, va_arg(args, const char*));
+            current += 2;
+        }
+        else {
+            valid = false;
+        }
+    }
     va_end(args);
-    return result;
+    if (!valid) {
+        buffer[0] = '\0';
+        return -1;
+    }
+    return static_cast<int>(used);
 }
 
 typedef enum _MEMORY_INFORMATION_CLASS {
