@@ -1,6 +1,6 @@
 #include <windows.h>
 #include "CppUnitTest.h"
-#include "dllhelper.h"
+#include "../RedEdrDll/dllhelper.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
