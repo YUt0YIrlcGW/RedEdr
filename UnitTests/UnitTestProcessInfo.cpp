@@ -4,6 +4,9 @@
 #include <tlhelp32.h>
 #include <tchar.h>
 #include <iostream>
+#ifdef _DEBUG
+#include <crtdbg.h>
+#endif
 
 #include "CppUnitTest.h"
 #include "logging.h"
@@ -16,6 +19,17 @@
 #include "process_resolver.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+#ifdef _DEBUG
+static LONG processAddrAllocations = 0;
+
+static int __cdecl CountProcessAddrAllocations(int blockType, void*, size_t, int, long, const unsigned char*, int) {
+    if (blockType == _NORMAL_BLOCK) {
+        InterlockedIncrement(&processAddrAllocations);
+    }
+    return TRUE;
+}
+#endif
 
 
 namespace UnitTests
@@ -184,6 +198,26 @@ namespace UnitTests
             Assert::AreEqual(currentName, resolved->name);
             Assert::IsTrue(resolved->observe);
         }
+
+#ifdef _DEBUG
+        // BUG-HOOK-PLUGIN-IO-01 / TC-HOOK-PLUGIN-IO-01
+        TEST_METHOD(ProcessAddrInfoAvoidsDebugContainerAllocations)
+        {
+            Assert::IsTrue(InitProcessQuery() == TRUE);
+            HMODULE module = GetModuleHandle(L"kernel32.dll");
+            Assert::IsNotNull(module);
+
+            processAddrAllocations = 0;
+            _CRT_ALLOC_HOOK previousHook = _CrtSetAllocHook(CountProcessAddrAllocations);
+            ProcessAddrInfoRet info = ProcessAddrInfo(GetCurrentProcess(), module);
+            _CrtSetAllocHook(previousHook);
+
+            Assert::AreEqual(0L, processAddrAllocations);
+            Assert::AreEqual((DWORD)MEM_IMAGE, info.type);
+            Assert::AreEqual("COMMIT", info.stateStr.c_str());
+            Assert::AreEqual("IMAGE", info.typeStr.c_str());
+        }
+#endif
 
         // BUG-REDEDR-CALLSTACK-DETAIL
         TEST_METHOD(ProcessAddrInfoAcceptsCurrentProcessPseudoHandle)
