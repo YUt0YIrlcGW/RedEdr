@@ -3,6 +3,8 @@
 #include <dbghelp.h>
 #include <thread>
 #include <mutex>
+#include <charconv>
+#include <cstring>
 
 #include "piping.h"
 #include "logging.h"
@@ -62,7 +64,7 @@ int FormatBuffer(char* buffer, size_t size, const char* format, ...) {
     }
     va_list args;
     va_start(args, format);
-    int result = vFormatBuffer(buffer, size, format, args);
+    int result = vsprintf_s(buffer, size, format, args);
     va_end(args);
     return result;
 }
