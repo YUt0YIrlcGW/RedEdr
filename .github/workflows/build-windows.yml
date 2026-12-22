@@ -86,6 +86,7 @@ jobs:
             'FailedProcessOpenIsNotRepeated',
             'ProcessAttachDoesNotInitializeInline',
             'NativeFormattingAvoidsCrtAllocations',
+            'NativeWideFormattingAvoidsCrtAllocations',
             'ReusedPidStartsWithEmptyInjectionState',
             'TargetRefreshClearsPreviousObservation',
             'ReusedPidRefreshesCachedIdentity'

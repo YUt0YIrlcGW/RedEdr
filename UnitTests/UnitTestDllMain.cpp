@@ -59,6 +59,32 @@ namespace UnitTests {
 #endif
         }
 
+        // BUG-REDEDR-FORMAT-CRT-01 / TC-REDEDR-FORMAT-CRT-02
+        TEST_METHOD(NativeWideFormattingAvoidsCrtAllocations) {
+#ifdef _DEBUG
+            wchar_t wide[257];
+            char expected[257];
+            char buffer[512];
+            for (size_t length : {4, 32, 128, 256}) {
+                for (size_t index = 0; index < length; ++index) {
+                    wide[index] = L'w';
+                    expected[index] = 'w';
+                }
+                wide[length] = L'\0';
+                expected[length] = '\0';
+                formatAllocations = 0;
+                _CRT_ALLOC_HOOK previousHook = _CrtSetAllocHook(CountFormatAllocations);
+                int written = FormatBuffer(buffer, sizeof(buffer), "%ls", wide);
+                _CrtSetAllocHook(previousHook);
+                Assert::AreEqual(0L, formatAllocations);
+                Assert::AreEqual(static_cast<int>(length), written);
+                Assert::AreEqual(expected, buffer);
+            }
+#else
+            Assert::IsTrue(true);
+#endif
+        }
+
         // BUG-REDEDR-CRT-STARTUP-01 / TC-REDEDR-CRT-STARTUP-01
         TEST_METHOD(ProcessAttachDoesNotInitializeInline) {
             initCalls = 0;
