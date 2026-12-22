@@ -194,14 +194,15 @@ NTSTATUS DllInject(PEPROCESS PeProcess, PETHREAD PeThread, fnLoadLibraryExA Load
 	}
 
 	CHAR DllFormatPath[] = "C:\\RedEdr\\RedEdrDll.dll";
-	// 2) get the size in bytes of the string
-	SIZE_T Size = strlen(DllFormatPath) + 1;
+	// BUG-REDEDR-KAPC-COPY-SIZE-01: allocationSize is rounded to pages; copy only the path bytes.
+	const SIZE_T pathSize = sizeof(DllFormatPath);
+	SIZE_T allocationSize = pathSize;
 	PVOID pvMemory = NULL;
 	KdPrint(("[+] ZwOpenProcess!!!\n"));
 
 	// 4) Allocate memory on the target process calling ZwAllocateVirtualMemory 
 	// with the bytes of the string as the size for the allocation.
-	status = ZwAllocateVirtualMemory(hProcess, &pvMemory, 0, &Size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+	status = ZwAllocateVirtualMemory(hProcess, &pvMemory, 0, &allocationSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 	// check for successfull allocation
 	if (!(NT_SUCCESS(status)))
 	{
@@ -211,8 +212,8 @@ NTSTATUS DllInject(PEPROCESS PeProcess, PETHREAD PeThread, fnLoadLibraryExA Load
 	}
 
 	SIZE_T copied = 0;
-	status = MmCopyVirtualMemory(IoGetCurrentProcess(), DllFormatPath, PeProcess, pvMemory, Size, KernelMode, &copied);
-	if (!NT_SUCCESS(status) || copied != Size) {
+	status = MmCopyVirtualMemory(IoGetCurrentProcess(), DllFormatPath, PeProcess, pvMemory, pathSize, KernelMode, &copied);
+	if (!NT_SUCCESS(status) || copied != pathSize) {
 		KapcFreeRemoteMemory(hProcess, pvMemory);
 		ZwClose(hProcess);
 		return NT_SUCCESS(status) ? STATUS_PARTIAL_COPY : status;
