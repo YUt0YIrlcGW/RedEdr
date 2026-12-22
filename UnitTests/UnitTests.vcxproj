@@ -171,6 +171,7 @@
     <ClCompile Include="..\RedEdrShared\piping.cpp" />
     <ClCompile Include="logging.cpp" />
     <ClCompile Include="UnitTestCallstack.cpp" />
+    <ClCompile Include="UnitTestDllMain.cpp" />
     <ClCompile Include="UnitTestProcessTarget.cpp" />
     <ClCompile Include="UnitTestAnalyzer.cpp" />
     <ClCompile Include="UnitTestProcessInfo.cpp" />

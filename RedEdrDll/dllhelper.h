@@ -9,7 +9,12 @@ typedef BOOL(WINAPI* StackWalk64Function)(DWORD, HANDLE, HANDLE, LPSTACKFRAME64,
 
 #ifdef _UNITTEST
 void SetStackWalk64ForTest(StackWalk64Function walker);
+typedef HANDLE(WINAPI* CreateThreadForTestFn)(LPSECURITY_ATTRIBUTES, SIZE_T, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
+typedef BOOL(WINAPI* CloseHandleForTestFn)(HANDLE);
+void SetThreadCreationCallbacksForTest(CreateThreadForTestFn createThread, CloseHandleForTestFn closeHandle);
 #endif
+
+BOOL InitializeHooksOnProcessAttach();
 
 // Pipe
 void InitDllPipe();

@@ -1395,7 +1395,7 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD dwReason, LPVOID reserved)
         return TRUE;
     }
     if (dwReason == DLL_PROCESS_ATTACH) {
-        InitHooksThread(NULL);
+        return InitializeHooksOnProcessAttach() ? TRUE : FALSE;
     }
     else if (dwReason == DLL_PROCESS_DETACH) {
         /* DetourTransactionBegin();

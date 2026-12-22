@@ -23,6 +23,22 @@ config Config;
 // then send all the data
 PipeClient pipeClient("RedEdrDll Emitter");
 
+extern DWORD WINAPI InitHooksThread(LPVOID param);
+
+#ifdef _UNITTEST
+static CreateThreadForTestFn createThreadForTest;
+static CloseHandleForTestFn closeHandleForTest;
+void SetThreadCreationCallbacksForTest(CreateThreadForTestFn createThread, CloseHandleForTestFn closeHandle) {
+    createThreadForTest = createThread;
+    closeHandleForTest = closeHandle;
+}
+#endif
+
+BOOL InitializeHooksOnProcessAttach() {
+    InitHooksThread(NULL);
+    return TRUE;
+}
+
 typedef enum _MEMORY_INFORMATION_CLASS {
     MemoryBasicInformation
 } MEMORY_INFORMATION_CLASS;

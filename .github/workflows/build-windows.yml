@@ -84,6 +84,7 @@ jobs:
             'ProcessAddrInfoAvoidsDebugContainerAllocations',
             'DllEventRefreshesIncompleteImageCache',
             'FailedProcessOpenIsNotRepeated',
+            'ProcessAttachDoesNotInitializeInline',
             'ReusedPidStartsWithEmptyInjectionState',
             'TargetRefreshClearsPreviousObservation',
             'ReusedPidRefreshesCachedIdentity'
