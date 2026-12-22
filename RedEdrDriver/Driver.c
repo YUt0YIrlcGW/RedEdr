@@ -232,8 +232,6 @@ void LoadKernelCallbacks() {
         OB_CALLBACK_REGISTRATION  CBObRegistration = { 0 };
         UNICODE_STRING CBAltitude = { 0 };
         RtlInitUnicodeString(&CBAltitude, L"1000");
-        TD_CALLBACK_REGISTRATION CBCallbackRegistration = { 0 };
-
         OB_OPERATION_REGISTRATION CBOperationRegistrations[2] = { { 0 }, { 0 } };
         CBOperationRegistrations[0].ObjectType = PsProcessType;
         CBOperationRegistrations[0].Operations |= OB_OPERATION_HANDLE_CREATE;
@@ -250,7 +248,8 @@ void LoadKernelCallbacks() {
         CBObRegistration.Version = OB_FLT_REGISTRATION_VERSION;
         CBObRegistration.OperationRegistrationCount = 2;
         CBObRegistration.Altitude = CBAltitude;
-        CBObRegistration.RegistrationContext = &CBCallbackRegistration;
+        // BUG-REDEDR-OB-LIFETIME-01: no per-process context; a stack context would dangle.
+        CBObRegistration.RegistrationContext = NULL;
         CBObRegistration.OperationRegistration = CBOperationRegistrations;
         ret = ObRegisterCallbacks(&CBObRegistration, &pCBRegistrationHandle);
         if (ret == STATUS_SUCCESS) {
