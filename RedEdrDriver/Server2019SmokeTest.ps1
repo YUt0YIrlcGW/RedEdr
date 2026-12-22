@@ -81,6 +81,17 @@ try {
 
     $stats = Invoke-RestMethod -Uri 'http://127.0.0.1:8081/api/stats' -TimeoutSec 5
     $metadata = @($events | Where-Object { $_.type -eq 'meta' })[0]
+    $targetDllEvents = @($events | Where-Object { $_.type -eq 'dll' -and [int64]$_.pid -eq $targetProcess.Id })
+    $rededrModule = Get-Process -Id $targetProcess.Id -Module -ErrorAction Stop | Where-Object { $_.ModuleName -eq 'RedEdrDll.dll' } | Select-Object -First 1
+    $rededrFrames = @()
+    if ($null -ne $rededrModule) {
+        $moduleBase = [uint64]$rededrModule.BaseAddress.ToInt64()
+        $moduleEnd = $moduleBase + [uint64]$rededrModule.ModuleMemorySize
+        $rededrFrames = @($targetDllEvents | ForEach-Object { $_.callstack } | Where-Object {
+            $null -ne $_.addr -and [uint64]$_.addr -ge $moduleBase -and [uint64]$_.addr -lt $moduleEnd
+        })
+    }
+    $unresolvedRededrFrames = @($rededrFrames | Where-Object { $_.addr_info -eq 'NOT_IMAGE' -or [string]::IsNullOrEmpty($_.addr_info) })
     $checks = [ordered]@{
         service_running = (Get-Service -Name RedEdr).Status -eq 'Running'
         kernel_enabled = $metadata.do_kernel -eq $true
@@ -101,6 +112,14 @@ try {
         stats = $stats
         kernel_event_count = $kernelEvents.Count
         hook_event_with_callstack_count = $hookEvents.Count
+        dll_event_count = $targetDllEvents.Count
+        dll_events_with_any_callstack_count = @($targetDllEvents | Where-Object { $null -ne $_.callstack -and $_.callstack.Count -gt 0 }).Count
+        rededr_module_present = $null -ne $rededrModule
+        rededr_module_base = if ($null -ne $rededrModule) { [uint64]$rededrModule.BaseAddress.ToInt64() } else { 0 }
+        rededr_module_size = if ($null -ne $rededrModule) { [uint64]$rededrModule.ModuleMemorySize } else { 0 }
+        rededr_frame_count = $rededrFrames.Count
+        rededr_unresolved_frame_count = $unresolvedRededrFrames.Count
+        rededr_frame_samples = @($rededrFrames | Select-Object -First 8 addr, addr_info, page_addr, size, state, protect, type)
         capture_retries = $captureRetries
         last_capture_error = $lastCaptureError
         checks = $checks

@@ -50,6 +50,39 @@ namespace UnitTests
             Assert::AreEqual("ntdll.dll:.text", symbol.c_str());
         }
 
+        // BUG-REDEDR-CALLSTACK-CACHE-01 / TC-REDEDR-CALLSTACK-CACHE-01
+        TEST_METHOD(DllEventRefreshesIncompleteImageCache)
+        {
+            struct ResetCache {
+                ~ResetCache() { g_ProcessResolver.ResetData(); }
+            } resetCache;
+            g_EventProcessor.ResetData();
+            g_ProcessResolver.ResetData();
+            Process* process = g_ProcessResolver.getObject(GetCurrentProcessId());
+            Assert::IsNotNull(process);
+            process->processLoadedDlls.clear();
+            process->memStatic.ResetData();
+            process->augmented = TRUE;
+
+            HMODULE module = GetModuleHandle(L"kernel32.dll");
+            Assert::IsNotNull(module);
+            nlohmann::json event;
+            event["type"] = "dll";
+            event["func"] = "NtProtectVirtualMemory";
+            event["pid"] = GetCurrentProcessId();
+            event["callstack"] = nlohmann::json::array({{
+                {"addr", reinterpret_cast<uint64_t>(module) + 0x1123},
+                {"type", "IMAGE"}
+            }});
+            g_EventProcessor.AnalyzeEventJson(event);
+
+            const auto& frame = event["callstack"][0];
+            Assert::IsTrue(frame.contains("addr_info"));
+            std::string symbol = frame["addr_info"].get<std::string>();
+            Assert::IsFalse(symbol.empty());
+            Assert::AreNotEqual("NOT_IMAGE", symbol.c_str());
+        }
+
         // BUG-024: a target change must discover a process created after the initial cache.
         TEST_METHOD(RefreshTargetsIncludesProcessCreatedAfterInitialPopulation)
         {
