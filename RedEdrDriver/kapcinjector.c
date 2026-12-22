@@ -398,6 +398,7 @@ static NTSTATUS KapcFindLoadedKernel32(PEPROCESS process, PVOID* imageBase, SIZE
 		}
 		current = entry.InMemoryOrderLinks.Flink;
 	}
+	*canUseNotificationImage = TRUE;
 	return STATUS_NOT_FOUND;
 }
 
@@ -460,7 +461,7 @@ static PVOID CustomGetProcAddress(PVOID pModuleBase, SIZE_T imageSize) {
 	return NULL;
 }
 
-// BUG-UNHOOK-01: notification images may be temporary mappings; use the loaded module.
+// BUG-UNHOOK-01: use the loaded module when present; only the first load uses the notification image.
 static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PVOID notificationImageBase, SIZE_T notificationImageSize) {
 	PEPROCESS process = NULL;
 	NTSTATUS status = PsLookupProcessByProcessId(ProcessId, &process);
@@ -473,7 +474,7 @@ static fnLoadLibraryExA ResolveLoadLibraryExA(HANDLE ProcessId, PVOID notificati
 	SIZE_T imageSize = 0;
 	BOOLEAN canUseNotificationImage = FALSE;
 	status = KapcFindLoadedKernel32(process, &imageBase, &imageSize, &canUseNotificationImage);
-	if (NT_SUCCESS(status) && imageBase == NULL && canUseNotificationImage) {
+	if ((NT_SUCCESS(status) || status == STATUS_NOT_FOUND) && imageBase == NULL && canUseNotificationImage) {
 		imageBase = notificationImageBase;
 		imageSize = notificationImageSize;
 	}
