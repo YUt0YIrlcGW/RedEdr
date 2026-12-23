@@ -300,6 +300,7 @@ void SetStackWalk64ForTest(StackWalk64Function walker) {
 }
 #endif
 
+#ifdef _UNITTEST
 static BOOL WINAPI ReadStackMemory(HANDLE process, DWORD64 address, PVOID buffer, DWORD size, LPDWORD bytesRead) {
     if (bytesRead) {
         *bytesRead = 0;
@@ -427,35 +428,7 @@ static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
     return addressRva >= result.BeginAddress && addressRva < result.EndAddress ? &result : nullptr;
 }
 
-static BOOL UnwindNextFrame(HANDLE process, CONTEXT* context) {
-    if (!context || !context->Rip) {
-        return FALSE;
-    }
-    const DWORD64 previousRip = context->Rip;
-    const DWORD64 previousRsp = context->Rsp;
-    const DWORD64 imageBase = GetStackModuleBase(process, previousRip);
-    PRUNTIME_FUNCTION entry = static_cast<PRUNTIME_FUNCTION>(GetStackFunctionTable(process, previousRip));
-    if (entry && imageBase) {
-        PVOID handlerData = nullptr;
-        DWORD64 establisherFrame = 0;
-        __try {
-            RtlVirtualUnwind(0, imageBase, previousRip, entry, context, &handlerData, &establisherFrame, nullptr);
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER) {
-            return FALSE;
-        }
-    }
-    else {
-        DWORD64 returnAddress = 0;
-        if (!ReadStackMemory(process, context->Rsp, &returnAddress, sizeof(returnAddress), nullptr)) {
-            return FALSE;
-        }
-        context->Rip = returnAddress;
-        context->Rsp += sizeof(returnAddress);
-    }
-    return context->Rip && context->Rsp >= previousRsp &&
-        (context->Rip != previousRip || context->Rsp != previousRsp);
-}
+#endif
 
 static BOOL AppendStackLiteral(char* buffer, size_t size, const char* text) {
     if (!buffer || !text || size == 0) {
@@ -474,20 +447,35 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
         ~StackWalkExit() { StackWalkOwner.store(0, std::memory_order_release); }
     } stackWalkExit;
 
-    CONTEXT context;
     HANDLE hProcess = GetCurrentProcess();
     size_t written = 0;
+    PVOID frames[MAX_CALLSTACK_ENTRIES + 1] = {};
+    USHORT captured = 0;
 
-    RtlCaptureContext(&context);
 #ifdef _UNITTEST
-    STACKFRAME64 stackFrame = {};
-    stackFrame.AddrPC.Offset = context.Rip;
-    stackFrame.AddrFrame.Offset = context.Rbp;
-    stackFrame.AddrStack.Offset = context.Rsp;
-    stackFrame.AddrPC.Mode = AddrModeFlat;
-    stackFrame.AddrFrame.Mode = AddrModeFlat;
-    stackFrame.AddrStack.Mode = AddrModeFlat;
+    if (g_StackWalk64) {
+        CONTEXT context;
+        STACKFRAME64 stackFrame = {};
+        RtlCaptureContext(&context);
+        stackFrame.AddrPC.Offset = context.Rip;
+        stackFrame.AddrFrame.Offset = context.Rbp;
+        stackFrame.AddrStack.Offset = context.Rsp;
+        stackFrame.AddrPC.Mode = AddrModeFlat;
+        stackFrame.AddrFrame.Mode = AddrModeFlat;
+        stackFrame.AddrStack.Mode = AddrModeFlat;
+        while (g_StackWalk64(IMAGE_FILE_MACHINE_AMD64, hProcess, GetCurrentThread(), &stackFrame, &context,
+            ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL)) {
+            if (captured >= MAX_CALLSTACK_ENTRIES + 1) {
+                break;
+            }
+            frames[captured++] = (PVOID)stackFrame.AddrPC.Offset;
+        }
+    }
+    else
 #endif
+    {
+        captured = CaptureStackBackTrace(0, MAX_CALLSTACK_ENTRIES + 1, frames, NULL);
+    }
 
     char* begin_str = (char*) "\"callstack\":[";
     if (!AppendStackLiteral(buf, buf_size, begin_str)) {
@@ -497,52 +485,23 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     buf += strlen(begin_str);
     written += strlen(begin_str);
 
-    int n = 0;
-    int didWalk = 0;
-    for (;;) {
-#ifdef _UNITTEST
-        if (g_StackWalk64) {
-            if (!g_StackWalk64(IMAGE_FILE_MACHINE_AMD64, hProcess, GetCurrentThread(), &stackFrame, &context,
-                ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL)) {
-                break;
-            }
-        }
-        else
-#endif
-        if (!UnwindNextFrame(hProcess, &context)) {
-            break;
-        }
-#ifdef _UNITTEST
-        const DWORD64 address = g_StackWalk64 ? stackFrame.AddrPC.Offset : context.Rip;
-#else
-        const DWORD64 address = context.Rip;
-#endif
-        size_t w = 0;
-
-        if (n > MAX_CALLSTACK_ENTRIES) {
-            break;
-        }
-
-        didWalk = 1;
-        ProcessAddrInfoRet processAddrInfoRet = ProcessAddrInfo(hProcess, (PVOID) address);
-        w = FormatBuffer(buf, buf_size, "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
-            n,
-            address,
-            (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,
-            processAddrInfoRet.region_size,
-            processAddrInfoRet.state,
-            processAddrInfoRet.protectStr.c_str(),
-            processAddrInfoRet.typeStr.c_str());
+    for (USHORT n = 0; n < captured; ++n) {
+        const DWORD64 address = (DWORD64)(UINT_PTR)frames[n];
+        ProcessAddrInfoRet processAddrInfoRet = ProcessAddrInfo(hProcess, (PVOID)address);
+        const size_t w = FormatBuffer(buf, buf_size,
+            "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
+            n, address, (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,
+            processAddrInfoRet.region_size, processAddrInfoRet.state,
+            processAddrInfoRet.protectStr.c_str(), processAddrInfoRet.typeStr.c_str());
         if (w == 0 || w >= buf_size) {
             return 0;
         }
         buf_size -= w;
         buf += w;
         written += w;
-        n += 1;
     }
 
-    if (didWalk) {
+    if (captured != 0) {
         buf[strlen(buf) - 1] = ']';
         buf[strlen(buf)] = '\0';
     }
