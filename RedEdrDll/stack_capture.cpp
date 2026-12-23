@@ -20,7 +20,21 @@ struct StackCapture {
     DWORD stackSize;
     BYTE stack[CAPTURE_STACK_BYTES];
     char event[DATA_BUFFER_SIZE];
+#ifdef _DEBUG
+    DWORD64 guard;
+#endif
 };
+
+#ifdef _DEBUG
+constexpr DWORD64 CAPTURE_GUARD = 0xC454A5ED5AFE1234ULL;
+void ValidateCapture(StackCapture* capture, const char* phase) {
+    if (!capture || capture->guard != CAPTURE_GUARD) {
+        LOG_A(LOG_ERROR, "Capture ownership check failed: %s", phase);
+    }
+}
+#else
+#define ValidateCapture(capture, phase) ((void)0)
+#endif
 
 std::atomic<DWORD> CaptureGuards[64] = {};
 SRWLOCK CaptureQueueLock = SRWLOCK_INIT;
@@ -284,6 +298,9 @@ StackCapture* CreateCapture() {
         return nullptr;
     }
     capture->threadId = GetCurrentThreadId();
+#ifdef _DEBUG
+    capture->guard = CAPTURE_GUARD;
+#endif
     RtlCaptureContext(&capture->context);
     capture->stackBase = capture->context.Rsp;
     const DWORD snapshotBytes = CaptureSnapshotBytes(capture->stackBase);
@@ -324,7 +341,9 @@ DWORD WINAPI StackCaptureWorker(LPVOID) {
         char callstack[DATA_BUFFER_SIZE] = "";
         CaptureWalking = capture;
         CaptureWalkerThreadId = GetCurrentThreadId();
+        ValidateCapture(capture, "before-unwind");
         const size_t written = WriteStackCapture(capture, callstack, sizeof(callstack));
+        ValidateCapture(capture, "after-unwind");
         CaptureWalking = nullptr;
         CaptureWalkerThreadId = 0;
         if (!written) {
@@ -347,6 +366,7 @@ DWORD WINAPI StackCaptureWorker(LPVOID) {
         else {
             SendDllPipe(capture->event);
         }
+        ValidateCapture(capture, "before-free");
         HeapFree(GetProcessHeap(), 0, capture);
     }
 }
@@ -381,6 +401,7 @@ BOOL StackCaptureSend(const char* buffer) {
     }
     StackCapture* capture = *link;
     if (capture) {
+        ValidateCapture(capture, "before-queue");
         *link = capture->next;
     }
     if (capture && CaptureReadyEvent) {
