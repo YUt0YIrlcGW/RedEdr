@@ -37,6 +37,35 @@ void ValidateCapture(StackCapture* capture, const char* phase) {
 #endif
 
 std::atomic<DWORD> CaptureGuards[64] = {};
+#ifdef _DEBUG
+std::atomic<StackCapture*> LiveCaptures[256] = {};
+
+void RegisterCapture(StackCapture* capture) {
+    for (auto& slot : LiveCaptures) {
+        StackCapture* expected = nullptr;
+        if (slot.compare_exchange_strong(expected, capture)) {
+            return;
+        }
+    }
+    LOG_A(LOG_ERROR, "Capture allocation registry is full");
+}
+
+void ReleaseCapture(StackCapture* capture, const char* phase) {
+    for (auto& slot : LiveCaptures) {
+        StackCapture* expected = capture;
+        if (slot.compare_exchange_strong(expected, nullptr)) {
+            HeapFree(GetProcessHeap(), 0, capture);
+            return;
+        }
+    }
+    LOG_A(LOG_ERROR, "Capture released without ownership: %s", phase);
+    HeapFree(GetProcessHeap(), 0, capture);
+}
+#else
+#define RegisterCapture(capture) ((void)0)
+#define ReleaseCapture(capture, phase) HeapFree(GetProcessHeap(), 0, capture)
+#endif
+
 SRWLOCK CaptureQueueLock = SRWLOCK_INIT;
 StackCapture* CapturePending = nullptr;
 StackCapture* CaptureReady = nullptr;
@@ -297,6 +326,7 @@ StackCapture* CreateCapture() {
     if (!capture) {
         return nullptr;
     }
+    RegisterCapture(capture);
     capture->threadId = GetCurrentThreadId();
 #ifdef _DEBUG
     capture->guard = CAPTURE_GUARD;
@@ -307,7 +337,7 @@ StackCapture* CreateCapture() {
     if (!snapshotBytes || !ReadStackMemory(GetCurrentProcess(), capture->stackBase, capture->stack,
         snapshotBytes, &capture->stackSize)) {
         LOG_A(LOG_ERROR, "Could not capture the current stack snapshot");
-        HeapFree(GetProcessHeap(), 0, capture);
+        ReleaseCapture(capture, "snapshot-read");
         return nullptr;
     }
     return capture;
@@ -367,7 +397,7 @@ DWORD WINAPI StackCaptureWorker(LPVOID) {
             SendDllPipe(capture->event);
         }
         ValidateCapture(capture, "before-free");
-        HeapFree(GetProcessHeap(), 0, capture);
+        ReleaseCapture(capture, "worker");
     }
 }
 }
@@ -417,7 +447,7 @@ BOOL StackCaptureSend(const char* buffer) {
         SetEvent(CaptureReadyEvent);
     }
     else if (capture) {
-        HeapFree(GetProcessHeap(), 0, capture);
+        ReleaseCapture(capture, "send-without-worker");
         capture = nullptr;
     }
     ReleaseSRWLockExclusive(&CaptureQueueLock);
@@ -498,7 +528,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     }
     const size_t written = AppendEmptyStack(buf, buf_size);
     if (!written) {
-        HeapFree(GetProcessHeap(), 0, capture);
+        ReleaseCapture(capture, "append");
         return 0;
     }
     QueueCapture(capture);
@@ -521,7 +551,7 @@ size_t CaptureSnapshotForTest(char* buffer, size_t size) {
     const size_t written = WriteStackCapture(capture, buffer, size);
     CaptureWalking = nullptr;
     CaptureWalkerThreadId = 0;
-    HeapFree(GetProcessHeap(), 0, capture);
+    ReleaseCapture(capture, "test");
     return written;
 }
 #endif
