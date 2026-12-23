@@ -226,13 +226,13 @@ int FormatNtAllocateVirtualMemoryEvent(char* buf, size_t buf_size, uint64_t time
     APPEND_EVENT("\"alloc_type\":%lu,", AllocationType);
     APPEND_EVENT("\"protect\":\"%s\",", getMemoryRegionProtect(Protect));
     APPEND_EVENT("\"return\":%ld", ret);
-    APPEND_EVENT("}");
     size_t written = LogMyStackTrace(buf + offset, buf_size - offset);
     if (written == 0) {
         buf[0] = '\0';
         return -1;
     }
     offset += written;
+    APPEND_EVENT("}");
 #undef APPEND_EVENT
     return static_cast<int>(offset);
 }
