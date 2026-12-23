@@ -51,6 +51,7 @@ HANDLE CaptureReadyEvent = nullptr;
 #ifdef _UNITTEST
 StackWalk64Function StackWalkerForTest = nullptr;
 std::mutex StackWalkerTestMutex;
+BOOL CaptureFailureForTest = FALSE;
 #endif
 
 BOOL IsStackCapturing(DWORD threadId) {
@@ -297,6 +298,11 @@ DWORD CaptureSnapshotBytes(DWORD64 address) {
 }
 
 StackCapture* CreateCapture() {
+#ifdef _UNITTEST
+    if (CaptureFailureForTest) {
+        return nullptr;
+    }
+#endif
     StackCapture* capture = nullptr;
     for (size_t i = 0; i < CAPTURE_POOL_SIZE; ++i) {
         DWORD expected = 0;
@@ -522,6 +528,10 @@ void* CreateCaptureForTest() {
 
 void ReleaseCaptureForTest(void* capture) {
     ReleaseCapture(static_cast<StackCapture*>(capture), "test");
+}
+
+void SetCaptureFailureForTest(BOOL fail) {
+    CaptureFailureForTest = fail;
 }
 
 size_t CaptureSnapshotForTest(char* buffer, size_t size) {

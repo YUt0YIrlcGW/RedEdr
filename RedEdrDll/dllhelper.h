@@ -11,6 +11,7 @@ typedef BOOL(WINAPI* StackWalk64Function)(DWORD, HANDLE, HANDLE, LPSTACKFRAME64,
 void SetStackWalk64ForTest(StackWalk64Function walker);
 void* CreateCaptureForTest();
 void ReleaseCaptureForTest(void* capture);
+void SetCaptureFailureForTest(BOOL fail);
 size_t CaptureSnapshotForTest(char* buffer, size_t size);
 typedef HANDLE(WINAPI* CreateThreadForTestFn)(LPSECURITY_ATTRIBUTES, SIZE_T, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
 typedef BOOL(WINAPI* CloseHandleForTestFn)(HANDLE);

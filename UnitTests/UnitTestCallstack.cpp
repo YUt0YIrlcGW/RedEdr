@@ -239,6 +239,19 @@ namespace UnitTests {
                 L"Captures must not allocate from the heap whose virtual-memory operations are hooked");
         }
 
+        // BUG-REDEDR-CALLSTACK-JSON-FALLBACK-01 / TC-REDEDR-CALLSTACK-JSON-FALLBACK-01
+        TEST_METHOD(SnapshotCaptureFailureProducesValidJson) {
+            SetCaptureFailureForTest(TRUE);
+            char buffer[256] = "";
+            const size_t written = CaptureSnapshotForTest(buffer, sizeof(buffer));
+            SetCaptureFailureForTest(FALSE);
+            Assert::AreEqual(strlen("\"callstack\":[]"), written);
+            Assert::AreEqual("\"callstack\":[]", buffer);
+            const auto event = nlohmann::json::parse("{" + std::string(buffer, written) + "}");
+            Assert::IsTrue(event["callstack"].is_array());
+            Assert::IsTrue(event["callstack"].empty());
+        }
+
         TEST_METHOD(SnapshotCaptureProducesValidJson) {
             HooksInitialized = TRUE;
             SetStackWalk64ForTest(nullptr);
