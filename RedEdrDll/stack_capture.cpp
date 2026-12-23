@@ -22,10 +22,10 @@ struct StackCapture {
     char event[DATA_BUFFER_SIZE];
 };
 
-constexpr size_t CAPTURE_POOL_SIZE = 64;
+constexpr size_t CAPTURE_POOL_SIZE = 256;
 StackCapture CapturePool[CAPTURE_POOL_SIZE] = {};
 std::atomic<DWORD> CapturePoolUsed[CAPTURE_POOL_SIZE] = {};
-std::atomic<DWORD> CaptureGuards[CAPTURE_POOL_SIZE] = {};
+std::atomic<DWORD> CaptureGuards[64] = {};
 
 void ReleaseCapture(StackCapture* capture, const char* phase) {
     for (size_t i = 0; i < CAPTURE_POOL_SIZE; ++i) {
@@ -312,6 +312,7 @@ StackCapture* CreateCapture() {
         }
     }
     if (!capture) {
+        LOG_A(LOG_WARNING, "Capture pool exhausted");
         return nullptr;
     }
     memset(capture, 0, sizeof(*capture));
@@ -505,7 +506,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     } exit;
     StackCapture* capture = CreateCapture();
     if (!capture) {
-        return 0;
+        return AppendEmptyStack(buf, buf_size);
     }
     const size_t written = AppendEmptyStack(buf, buf_size);
     if (!written) {
@@ -537,7 +538,7 @@ void SetCaptureFailureForTest(BOOL fail) {
 size_t CaptureSnapshotForTest(char* buffer, size_t size) {
     StackCapture* capture = CreateCapture();
     if (!capture) {
-        return 0;
+        return AppendEmptyStack(buffer, size);
     }
     CaptureWalking = capture;
     CaptureWalkerThreadId = GetCurrentThreadId();
