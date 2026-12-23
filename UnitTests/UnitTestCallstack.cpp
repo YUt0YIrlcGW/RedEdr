@@ -227,6 +227,18 @@ namespace UnitTests {
             Assert::IsFalse(event["callstack"].empty());
         }
 
+        TEST_METHOD(SnapshotCaptureProducesValidJson) {
+            HooksInitialized = TRUE;
+            SetStackWalk64ForTest(nullptr);
+            Assert::IsTrue(InitProcessQuery());
+            char buffer[8192] = {};
+            const size_t written = CaptureSnapshotForTest(buffer, sizeof(buffer));
+            Assert::IsTrue(written > 0);
+            const auto event = nlohmann::json::parse("{" + std::string(buffer, written) + "}");
+            Assert::IsTrue(event["callstack"].is_array());
+            Assert::IsFalse(event["callstack"].empty());
+        }
+
         // BUG-REDEDR-ALLOC-CALLSTACK-01 / TC-REDEDR-ALLOC-CALLSTACK-01
         TEST_METHOD(CallstackReachesApplicationFrames) {
             HooksInitialized = TRUE;

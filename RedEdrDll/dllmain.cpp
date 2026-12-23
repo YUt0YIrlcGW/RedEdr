@@ -1284,6 +1284,10 @@ DWORD WINAPI InitHooksThread(LPVOID param) {
 
     LOG_A(LOG_INFO, "Injected DLL Detours Main thread started on pid %lu  threadid %lu",
         GetCurrentProcessId(), GetCurrentThreadId());
+    if (!StartStackCaptureWorker()) {
+        LOG_A(LOG_ERROR, "Could not start the stack capture worker");
+        return 1;
+    }
     InitProcessQuery();
     InitDllPipe();
     SendDllPipe(start_str);
