@@ -1,7 +1,6 @@
 #include "dllhelper.h"
 #include "../Shared/common.h"
-#include <thread>
-#include <mutex>
+#include <atomic>
 #include <charconv>
 #include <cstring>
 
@@ -277,8 +276,22 @@ void SendDllPipe(char* buffer) {
 
 extern BOOL HooksInitialized;
 
-std::mutex StackWalkMtx;
-static thread_local bool InStackWalk = false;
+static std::atomic<DWORD> StackWalkOwner{ 0 };
+
+static BOOL EnterStackWalk() {
+    const DWORD threadId = GetCurrentThreadId();
+    for (;;) {
+        DWORD expected = 0;
+        if (StackWalkOwner.compare_exchange_weak(expected, threadId, std::memory_order_acquire)) {
+            return TRUE;
+        }
+        if (expected == threadId) {
+            return FALSE;
+        }
+        expected = 0;
+        Sleep(0);
+    }
+}
 
 #ifdef _UNITTEST
 static StackWalk64Function g_StackWalk64 = nullptr;
@@ -405,7 +418,8 @@ static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
     if (low == 0) {
         return nullptr;
     }
-    static thread_local RUNTIME_FUNCTION result;
+    // StackWalkOwner serializes access to this short-lived callback result.
+    static RUNTIME_FUNCTION result;
     if (!ReadStackMemory(process, imageBase + exception.VirtualAddress + (low - 1) * sizeof(result),
         &result, sizeof(result), nullptr)) {
         return nullptr;
@@ -443,15 +457,21 @@ static BOOL UnwindNextFrame(HANDLE process, CONTEXT* context) {
         (context->Rip != previousRip || context->Rsp != previousRsp);
 }
 
-size_t LogMyStackTrace(char* buf, size_t buf_size) {
-    if (InStackWalk) {
-        const char* empty = "\"callstack\":[]";
-        return strcat_s(buf, buf_size, empty) == 0 ? strlen(empty) : 0;
+static BOOL AppendStackLiteral(char* buffer, size_t size, const char* text) {
+    if (!buffer || !text || size == 0) {
+        return FALSE;
     }
-    std::lock_guard<std::mutex> stackWalkLock(StackWalkMtx);
-    InStackWalk = true;
+    size_t used = strlen(buffer);
+    return FormatAppend(buffer, size, &used, text, strlen(text));
+}
+
+size_t LogMyStackTrace(char* buf, size_t buf_size) {
+    if (!EnterStackWalk()) {
+        const char* empty = "\"callstack\":[]";
+        return AppendStackLiteral(buf, buf_size, empty) ? strlen(empty) : 0;
+    }
     struct StackWalkExit {
-        ~StackWalkExit() { InStackWalk = false; }
+        ~StackWalkExit() { StackWalkOwner.store(0, std::memory_order_release); }
     } stackWalkExit;
 
     CONTEXT context;
@@ -470,7 +490,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
 #endif
 
     char* begin_str = (char*) "\"callstack\":[";
-    if (strcat_s(buf, buf_size, begin_str) != 0) {
+    if (!AppendStackLiteral(buf, buf_size, begin_str)) {
         return 0;
     }
     buf_size -= strlen(begin_str);
@@ -526,7 +546,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
         buf[strlen(buf) - 1] = ']';
         buf[strlen(buf)] = '\0';
     }
-    else if (strcat_s(buf, buf_size, "]") != 0) {
+    else if (!AppendStackLiteral(buf, buf_size, "]")) {
         return 0;
     }
     else {
