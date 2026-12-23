@@ -15,6 +15,7 @@ BOOL skip_nonzero_baseaddr_mapviewofsection = TRUE;
 
 // Data
 BOOL HooksInitialized = FALSE;
+extern BOOL IsSymInitialized;
 
 
 void Unicodestring2wcharAlloc(const UNICODE_STRING* ustr, wchar_t* dest, size_t destSize)
@@ -1285,6 +1286,8 @@ DWORD WINAPI InitHooksThread(LPVOID param) {
     LOG_A(LOG_INFO, "Injected DLL Detours Main thread started on pid %lu  threadid %lu",
         GetCurrentProcessId(), GetCurrentThreadId());
     InitProcessQuery();
+    doInitSym(GetCurrentProcess());
+    IsSymInitialized = TRUE;
     InitDllPipe();
     SendDllPipe(start_str);
 
