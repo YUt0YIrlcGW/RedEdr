@@ -101,8 +101,7 @@ static NTSTATUS NTAPI Catch_NtAllocateVirtualMemory(
     offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld", ret);
     offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
 
-    // BROKEN for some reason. Do not attempt to enable it again.
-    //offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
+    offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
 
     SendDllPipe(buf);
 

@@ -98,7 +98,7 @@ typedef struct _SET_PROCESS_PROTECTION_DATA {
 
 #define DRIVER_NAME L"c:\\RedEdr\\elam_driver.sys"
 
-#define MAX_CALLSTACK_ENTRIES 8
+#define MAX_CALLSTACK_ENTRIES 24
 
 
 #define LOG_ERROR 0
