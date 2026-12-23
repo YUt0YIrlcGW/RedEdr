@@ -114,6 +114,14 @@ namespace {
         return FALSE;
     }
 
+    __declspec(noinline) int CaptureAllocationEventForTest(char* buffer, size_t size) {
+        PVOID address = reinterpret_cast<PVOID>(0x20000);
+        SIZE_T regionSize = 0x4000;
+        return FormatNtAllocateVirtualMemoryEvent(buffer, size, 1234,
+            reinterpret_cast<HANDLE>(-1), &address, 0, &regionSize, MEM_COMMIT, PAGE_READWRITE,
+            reinterpret_cast<PVOID>(0x10000), 0x3000, 0);
+    }
+
     std::vector<std::string> RunWalks(StackWalk64Function walker, int count) {
         activeWalks = 0;
         maximumWalks = 0;
@@ -225,12 +233,14 @@ namespace UnitTests {
             SetStackWalk64ForTest(nullptr);
             Assert::IsTrue(InitProcessQuery());
             char buffer[8192] = {};
-            const size_t written = LogMyStackTrace(buffer, sizeof(buffer));
+            const int written = CaptureAllocationEventForTest(buffer, sizeof(buffer));
+            Assert::IsTrue(written > 0);
             Logger::WriteMessage(std::to_string(written).c_str());
             Logger::WriteMessage(buffer);
-            const auto stack = nlohmann::json::parse("{" + std::string(buffer) + "}");
-            Assert::IsTrue(stack["callstack"].is_array());
-            Assert::IsTrue(stack["callstack"].size() >= 12,
+            const auto event = nlohmann::json::parse(std::string(buffer, written));
+            const auto& stack = event["callstack"];
+            Assert::IsTrue(stack.is_array());
+            Assert::IsTrue(stack.size() >= 12,
                 L"Must retain enough frames to reach application code beyond the hook internals");
         }
     };
