@@ -119,7 +119,6 @@ namespace {
         maximumWalks = 0;
         calls = 0;
         nested.clear();
-        IsSymInitialized = TRUE;
         SetStackWalk64ForTest(walker);
         std::vector<std::thread> threads;
         std::vector<std::string> results(count);
