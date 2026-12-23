@@ -299,6 +299,20 @@ size_t WriteStackCapture(StackCapture* capture, char* buffer, size_t size) {
     return used;
 }
 
+DWORD CaptureSnapshotBytes(DWORD64 address) {
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (VirtualQuery(reinterpret_cast<LPCVOID>(address), &mbi, sizeof(mbi)) != sizeof(mbi) ||
+        mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) {
+        return 0;
+    }
+    const uintptr_t offset = static_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+    if (offset > mbi.RegionSize) {
+        return 0;
+    }
+    const SIZE_T available = mbi.RegionSize - offset;
+    return static_cast<DWORD>(available < CAPTURE_STACK_BYTES ? available : CAPTURE_STACK_BYTES);
+}
+
 StackCapture* CreateCapture() {
     StackCapture* capture = static_cast<StackCapture*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(StackCapture)));
     if (!capture) {
@@ -307,8 +321,9 @@ StackCapture* CreateCapture() {
     capture->threadId = GetCurrentThreadId();
     RtlCaptureContext(&capture->context);
     capture->stackBase = capture->context.Rsp;
-    if (!ReadStackMemory(GetCurrentProcess(), capture->stackBase, capture->stack,
-        CAPTURE_STACK_BYTES, &capture->stackSize)) {
+    const DWORD snapshotBytes = CaptureSnapshotBytes(capture->stackBase);
+    if (!snapshotBytes || !ReadStackMemory(GetCurrentProcess(), capture->stackBase, capture->stack,
+        snapshotBytes, &capture->stackSize)) {
         LOG_A(LOG_ERROR, "Could not capture the current stack snapshot");
         HeapFree(GetProcessHeap(), 0, capture);
         return nullptr;
