@@ -286,10 +286,14 @@ std::mutex InitSymMtx;
 std::mutex StackWalkMtx;
 static thread_local bool InStackWalk = false;
 static StackWalk64Function g_StackWalk64 = StackWalk64;
+static CaptureStackBackTraceFunction g_CaptureStackBackTrace = CaptureStackBackTrace;
 
 #ifdef _UNITTEST
 void SetStackWalk64ForTest(StackWalk64Function walker) {
     g_StackWalk64 = walker ? walker : StackWalk64;
+}
+void SetCaptureStackBackTraceForTest(CaptureStackBackTraceFunction capture) {
+    g_CaptureStackBackTrace = capture ? capture : CaptureStackBackTrace;
 }
 #endif
 

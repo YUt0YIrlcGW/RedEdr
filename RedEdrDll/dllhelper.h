@@ -8,8 +8,11 @@ typedef BOOL(WINAPI* StackWalk64Function)(DWORD, HANDLE, HANDLE, LPSTACKFRAME64,
     PREAD_PROCESS_MEMORY_ROUTINE64, PFUNCTION_TABLE_ACCESS_ROUTINE64,
     PGET_MODULE_BASE_ROUTINE64, PTRANSLATE_ADDRESS_ROUTINE64);
 
+typedef USHORT(WINAPI* CaptureStackBackTraceFunction)(DWORD, DWORD, PVOID*, PDWORD);
+
 #ifdef _UNITTEST
 void SetStackWalk64ForTest(StackWalk64Function walker);
+void SetCaptureStackBackTraceForTest(CaptureStackBackTraceFunction capture);
 typedef HANDLE(WINAPI* CreateThreadForTestFn)(LPSECURITY_ATTRIBUTES, SIZE_T, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
 typedef BOOL(WINAPI* CloseHandleForTestFn)(HANDLE);
 void SetThreadCreationCallbacksForTest(CreateThreadForTestFn createThread, CloseHandleForTestFn closeHandle);

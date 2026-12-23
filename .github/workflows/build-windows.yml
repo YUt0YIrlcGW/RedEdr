@@ -82,6 +82,7 @@ jobs:
             'CallstackSerializesConcurrentDbgHelpCalls',
             'CallstackDoesNotReenterDbgHelp',
             'AllocationEventIsValidJson',
+            'CallstackUsesOsBacktraceByDefault',
             'ProcessAddrInfoAvoidsDebugContainerAllocations',
             'DllEventRefreshesIncompleteImageCache',
             'FailedProcessOpenIsNotRepeated',

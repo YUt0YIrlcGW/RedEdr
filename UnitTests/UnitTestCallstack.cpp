@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../RedEdrDll/dllhelper.h"
+#include "../Shared/common.h"
 #include "process_query.h"
 #include "json.hpp"
 
@@ -140,6 +141,35 @@ namespace {
 namespace UnitTests {
     TEST_CLASS(CallstackTest) {
     public:
+        // BUG-REDEDR-CALLSTACK-CRASH-01 / TC-REDEDR-CALLSTACK-CRASH-01
+        TEST_METHOD(CallstackUsesOsBacktraceByDefault) {
+            IsSymInitialized = TRUE;
+            HooksInitialized = TRUE;
+            SetStackWalk64ForTest(nullptr);
+            struct ResetCapture {
+                ~ResetCapture() { SetCaptureStackBackTraceForTest(nullptr); }
+            } reset;
+            static int calls;
+            static USHORT WINAPI Capture(DWORD skip, DWORD count, PVOID* frames, PDWORD hash) {
+                calls++;
+                Assert::AreEqual(0UL, skip);
+                Assert::AreEqual(static_cast<DWORD>(MAX_CALLSTACK_ENTRIES + 1), count);
+                Assert::IsNull(hash);
+                static char marker[64];
+                for (DWORD index = 0; index < 3; ++index) {
+                    frames[index] = marker + index * 8;
+                }
+                return 3;
+            }
+            calls = 0;
+            SetCaptureStackBackTraceForTest(Capture);
+            char buffer[8192] = {};
+            LogMyStackTrace(buffer, sizeof(buffer));
+            Assert::AreEqual(1, calls);
+            const auto stack = nlohmann::json::parse("{" + std::string(buffer) + "}");
+            Assert::AreEqual(static_cast<size_t>(3), stack["callstack"].size());
+        }
+
         // BUG-SLEEPMASK-REDEDR-HOOK / TC-REDEDR-HOOK-STACK-01
         TEST_METHOD(CallstackSerializesConcurrentDbgHelpCalls) {
             secondWalk = CreateEventW(nullptr, TRUE, FALSE, nullptr);
