@@ -198,5 +198,23 @@ namespace UnitTests {
             SymCleanup(GetCurrentProcess());
             IsSymInitialized = FALSE;
         }
+
+        // BUG-REDEDR-ALLOC-CALLSTACK-01 / TC-REDEDR-ALLOC-CALLSTACK-01
+        TEST_METHOD(CallstackReachesApplicationFrames) {
+            IsSymInitialized = FALSE;
+            HooksInitialized = TRUE;
+            SetStackWalk64ForTest(nullptr);
+            Assert::IsTrue(InitProcessQuery());
+            char buffer[8192] = {};
+            const size_t written = LogMyStackTrace(buffer, sizeof(buffer));
+            Logger::WriteMessage(std::to_string(written).c_str());
+            Logger::WriteMessage(buffer);
+            const auto stack = nlohmann::json::parse("{" + std::string(buffer) + "}");
+            Assert::IsTrue(stack["callstack"].is_array());
+            Assert::IsTrue(stack["callstack"].size() >= 12,
+                L"Must retain enough frames to reach application code beyond the hook internals");
+            SymCleanup(GetCurrentProcess());
+            IsSymInitialized = FALSE;
+        }
     };
 }
