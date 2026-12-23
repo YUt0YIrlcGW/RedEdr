@@ -4,6 +4,9 @@
 #include "process_query.h"
 #include <atomic>
 #include <cstring>
+#ifdef _UNITTEST
+#include <mutex>
+#endif
 
 namespace {
 constexpr DWORD CAPTURE_STACK_BYTES = 32768;
@@ -19,7 +22,7 @@ struct StackCapture {
     char event[DATA_BUFFER_SIZE];
 };
 
-std::atomic<DWORD> StackWalkOwner{ 0 };
+std::atomic<DWORD> CaptureGuards[64] = {};
 SRWLOCK CaptureQueueLock = SRWLOCK_INIT;
 StackCapture* CapturePending = nullptr;
 StackCapture* CaptureReady = nullptr;
@@ -29,20 +32,37 @@ DWORD CaptureWalkerThreadId = 0;
 HANDLE CaptureReadyEvent = nullptr;
 #ifdef _UNITTEST
 StackWalk64Function StackWalkerForTest = nullptr;
+std::mutex StackWalkerTestMutex;
 #endif
+
+BOOL IsStackCapturing(DWORD threadId) {
+    for (const auto& guard : CaptureGuards) {
+        if (guard.load(std::memory_order_acquire) == threadId) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
 
 BOOL EnterStackWalk() {
     const DWORD threadId = GetCurrentThreadId();
-    for (;;) {
+    if (IsStackCapturing(threadId)) {
+        return FALSE;
+    }
+    for (auto& guard : CaptureGuards) {
         DWORD expected = 0;
-        if (StackWalkOwner.compare_exchange_weak(expected, threadId, std::memory_order_acquire)) {
+        if (guard.compare_exchange_strong(expected, threadId, std::memory_order_acq_rel)) {
             return TRUE;
         }
-        if (expected == threadId) {
-            return FALSE;
-        }
-        expected = 0;
-        Sleep(0);
+    }
+    return FALSE;
+}
+
+void ExitStackWalk() {
+    const DWORD threadId = GetCurrentThreadId();
+    for (auto& guard : CaptureGuards) {
+        DWORD expected = threadId;
+        guard.compare_exchange_strong(expected, 0, std::memory_order_release);
     }
 }
 
@@ -130,63 +150,8 @@ PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
     if (process != GetCurrentProcess()) {
         return nullptr;
     }
-    const DWORD64 imageBase = GetStackModuleBase(process, address);
-    if (!imageBase) {
-        return nullptr;
-    }
-    MEMORY_BASIC_INFORMATION mbi = {};
-    if (VirtualQueryEx(process, reinterpret_cast<LPCVOID>(address), &mbi, sizeof(mbi)) != sizeof(mbi)) {
-        return nullptr;
-    }
-    if (mbi.Type != MEM_IMAGE) {
-        DWORD64 dynamicBase = 0;
-        return reinterpret_cast<PVOID>(RtlLookupFunctionEntry(address, &dynamicBase, nullptr));
-    }
-    IMAGE_DOS_HEADER dos = {};
-    if (!ReadStackMemory(process, imageBase, &dos, sizeof(dos), nullptr) ||
-        dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 || dos.e_lfanew > 1024 * 1024) {
-        return nullptr;
-    }
-    IMAGE_NT_HEADERS64 nt = {};
-    if (!ReadStackMemory(process, imageBase + dos.e_lfanew, &nt, sizeof(nt), nullptr) ||
-        nt.Signature != IMAGE_NT_SIGNATURE || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
-        nt.OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_EXCEPTION) {
-        return nullptr;
-    }
-    const IMAGE_DATA_DIRECTORY exception = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
-    const DWORD64 imageSize = nt.OptionalHeader.SizeOfImage;
-    const DWORD64 addressRva = address - imageBase;
-    if (addressRva >= imageSize || exception.Size < sizeof(RUNTIME_FUNCTION) ||
-        exception.Size % sizeof(RUNTIME_FUNCTION) != 0 || exception.VirtualAddress >= imageSize ||
-        exception.Size > imageSize - exception.VirtualAddress) {
-        return nullptr;
-    }
-    const DWORD count = exception.Size / sizeof(RUNTIME_FUNCTION);
-    DWORD low = 0;
-    DWORD high = count;
-    while (low < high) {
-        const DWORD middle = low + (high - low) / 2;
-        RUNTIME_FUNCTION entry = {};
-        if (!ReadStackMemory(process, imageBase + exception.VirtualAddress + middle * sizeof(entry),
-            &entry, sizeof(entry), nullptr)) {
-            return nullptr;
-        }
-        if (addressRva < entry.BeginAddress) {
-            high = middle;
-        }
-        else {
-            low = middle + 1;
-        }
-    }
-    if (low == 0) {
-        return nullptr;
-    }
-    static RUNTIME_FUNCTION result;
-    if (!ReadStackMemory(process, imageBase + exception.VirtualAddress + (low - 1) * sizeof(result),
-        &result, sizeof(result), nullptr)) {
-        return nullptr;
-    }
-    return addressRva >= result.BeginAddress && addressRva < result.EndAddress ? &result : nullptr;
+    DWORD64 imageBase = 0;
+    return reinterpret_cast<PVOID>(RtlLookupFunctionEntry(address, &imageBase, nullptr));
 }
 
 BOOL MapCaptureAddress(StackCapture* capture, DWORD64 original, DWORD64* mapped) {
@@ -268,7 +233,7 @@ size_t WriteStackCapture(StackCapture* capture, char* buffer, size_t size) {
         return AppendEmptyStack(buffer, size);
     }
     struct Exit {
-        ~Exit() { StackWalkOwner.store(0, std::memory_order_release); }
+        ~Exit() { ExitStackWalk(); }
     } exit;
     CONTEXT context = capture->context;
     HANDLE process = GetCurrentProcess();
@@ -406,7 +371,7 @@ BOOL StartStackCaptureWorker() {
 }
 
 BOOL StackCaptureSend(const char* buffer) {
-    if (!buffer || StackWalkOwner.load(std::memory_order_acquire) == GetCurrentThreadId()) {
+    if (!buffer || IsStackCapturing(GetCurrentThreadId())) {
         return FALSE;
     }
     AcquireSRWLockExclusive(&CaptureQueueLock);
@@ -447,8 +412,12 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
         return AppendEmptyStack(buf, buf_size);
     }
     struct Exit {
-        ~Exit() { StackWalkOwner.store(0, std::memory_order_release); }
+        ~Exit() { ExitStackWalk(); }
     } exit;
+    std::unique_lock<std::mutex> mockLock;
+    if (StackWalkerForTest) {
+        mockLock = std::unique_lock<std::mutex>(StackWalkerTestMutex);
+    }
     HANDLE process = GetCurrentProcess();
     PVOID frames[MAX_CALLSTACK_ENTRIES + 1] = {};
     USHORT captured = 0;
@@ -500,7 +469,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
         return AppendEmptyStack(buf, buf_size);
     }
     struct Exit {
-        ~Exit() { StackWalkOwner.store(0, std::memory_order_release); }
+        ~Exit() { ExitStackWalk(); }
     } exit;
     StackCapture* capture = CreateCapture();
     if (!capture) {
