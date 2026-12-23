@@ -20,51 +20,26 @@ struct StackCapture {
     DWORD stackSize;
     BYTE stack[CAPTURE_STACK_BYTES];
     char event[DATA_BUFFER_SIZE];
-#ifdef _DEBUG
-    DWORD64 guard;
-#endif
 };
 
-#ifdef _DEBUG
-constexpr DWORD64 CAPTURE_GUARD = 0xC454A5ED5AFE1234ULL;
-void ValidateCapture(StackCapture* capture, const char* phase) {
-    if (!capture || capture->guard != CAPTURE_GUARD) {
-        LOG_A(LOG_ERROR, "Capture ownership check failed: %s", phase);
-    }
-}
-#else
-#define ValidateCapture(capture, phase) ((void)0)
-#endif
-
-std::atomic<DWORD> CaptureGuards[64] = {};
-#ifdef _DEBUG
-std::atomic<StackCapture*> LiveCaptures[256] = {};
-
-void RegisterCapture(StackCapture* capture) {
-    for (auto& slot : LiveCaptures) {
-        StackCapture* expected = nullptr;
-        if (slot.compare_exchange_strong(expected, capture)) {
-            return;
-        }
-    }
-    LOG_A(LOG_ERROR, "Capture allocation registry is full");
-}
+constexpr size_t CAPTURE_POOL_SIZE = 64;
+StackCapture CapturePool[CAPTURE_POOL_SIZE] = {};
+std::atomic<DWORD> CapturePoolUsed[CAPTURE_POOL_SIZE] = {};
+std::atomic<DWORD> CaptureGuards[CAPTURE_POOL_SIZE] = {};
 
 void ReleaseCapture(StackCapture* capture, const char* phase) {
-    for (auto& slot : LiveCaptures) {
-        StackCapture* expected = capture;
-        if (slot.compare_exchange_strong(expected, nullptr)) {
-            HeapFree(GetProcessHeap(), 0, capture);
+    for (size_t i = 0; i < CAPTURE_POOL_SIZE; ++i) {
+        if (capture != CapturePool + i) {
+            continue;
+        }
+        DWORD expected = 1;
+        if (CapturePoolUsed[i].compare_exchange_strong(expected, 0, std::memory_order_release)) {
             return;
         }
+        break;
     }
     LOG_A(LOG_ERROR, "Capture released without ownership: %s", phase);
-    HeapFree(GetProcessHeap(), 0, capture);
 }
-#else
-#define RegisterCapture(capture) ((void)0)
-#define ReleaseCapture(capture, phase) HeapFree(GetProcessHeap(), 0, capture)
-#endif
 
 SRWLOCK CaptureQueueLock = SRWLOCK_INIT;
 StackCapture* CapturePending = nullptr;
@@ -322,15 +297,19 @@ DWORD CaptureSnapshotBytes(DWORD64 address) {
 }
 
 StackCapture* CreateCapture() {
-    StackCapture* capture = static_cast<StackCapture*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(StackCapture)));
+    StackCapture* capture = nullptr;
+    for (size_t i = 0; i < CAPTURE_POOL_SIZE; ++i) {
+        DWORD expected = 0;
+        if (CapturePoolUsed[i].compare_exchange_strong(expected, 1, std::memory_order_acquire)) {
+            capture = CapturePool + i;
+            break;
+        }
+    }
     if (!capture) {
         return nullptr;
     }
-    RegisterCapture(capture);
+    memset(capture, 0, sizeof(*capture));
     capture->threadId = GetCurrentThreadId();
-#ifdef _DEBUG
-    capture->guard = CAPTURE_GUARD;
-#endif
     RtlCaptureContext(&capture->context);
     capture->stackBase = capture->context.Rsp;
     const DWORD snapshotBytes = CaptureSnapshotBytes(capture->stackBase);
@@ -371,9 +350,7 @@ DWORD WINAPI StackCaptureWorker(LPVOID) {
         char callstack[DATA_BUFFER_SIZE] = "";
         CaptureWalking = capture;
         CaptureWalkerThreadId = GetCurrentThreadId();
-        ValidateCapture(capture, "before-unwind");
         const size_t written = WriteStackCapture(capture, callstack, sizeof(callstack));
-        ValidateCapture(capture, "after-unwind");
         CaptureWalking = nullptr;
         CaptureWalkerThreadId = 0;
         if (!written) {
@@ -396,7 +373,6 @@ DWORD WINAPI StackCaptureWorker(LPVOID) {
         else {
             SendDllPipe(capture->event);
         }
-        ValidateCapture(capture, "before-free");
         ReleaseCapture(capture, "worker");
     }
 }
@@ -431,7 +407,6 @@ BOOL StackCaptureSend(const char* buffer) {
     }
     StackCapture* capture = *link;
     if (capture) {
-        ValidateCapture(capture, "before-queue");
         *link = capture->next;
     }
     if (capture && CaptureReadyEvent) {
