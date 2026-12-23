@@ -1,6 +1,5 @@
 #include "dllhelper.h"
 #include "../Shared/common.h"
-#include <dbghelp.h>
 #include <thread>
 #include <mutex>
 #include <charconv>
@@ -10,8 +9,6 @@
 #include "logging.h"
 #include "process_query.h"
 #include "utils.h"
-
-#pragma comment(lib, "dbghelp.lib")
 
 // Runtime config
 // Taken from server on pipe connect
@@ -279,18 +276,14 @@ void SendDllPipe(char* buffer) {
 /*************** Procinfo stuff ******************/
 
 extern BOOL HooksInitialized;
-#ifdef _UNITTEST
-BOOL IsSymInitialized = FALSE;
-#endif
 
-// DbgHelp is single-threaded; symbol work from a hook can also reenter this capture.
 std::mutex StackWalkMtx;
 static thread_local bool InStackWalk = false;
-static StackWalk64Function g_StackWalk64 = StackWalk64;
 
 #ifdef _UNITTEST
+static StackWalk64Function g_StackWalk64 = nullptr;
 void SetStackWalk64ForTest(StackWalk64Function walker) {
-    g_StackWalk64 = walker ? walker : StackWalk64;
+    g_StackWalk64 = walker;
 }
 #endif
 
@@ -336,7 +329,7 @@ static BOOL WINAPI ReadStackMemory(HANDLE process, DWORD64 address, PVOID buffer
 
 static DWORD64 WINAPI GetStackModuleBase(HANDLE process, DWORD64 address) {
     if (process != GetCurrentProcess()) {
-        return SymGetModuleBase64(process, address);
+        return 0;
     }
     MEMORY_BASIC_INFORMATION mbi = {};
     if (VirtualQueryEx(process, reinterpret_cast<LPCVOID>(address), &mbi, sizeof(mbi)) != sizeof(mbi) ||
@@ -357,7 +350,7 @@ static DWORD64 WINAPI GetStackModuleBase(HANDLE process, DWORD64 address) {
 
 static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
     if (process != GetCurrentProcess()) {
-        return SymFunctionTableAccess64(process, address);
+        return nullptr;
     }
     const DWORD64 imageBase = GetStackModuleBase(process, address);
     if (!imageBase) {
@@ -420,6 +413,36 @@ static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
     return addressRva >= result.BeginAddress && addressRva < result.EndAddress ? &result : nullptr;
 }
 
+static BOOL UnwindNextFrame(HANDLE process, CONTEXT* context) {
+    if (!context || !context->Rip) {
+        return FALSE;
+    }
+    const DWORD64 previousRip = context->Rip;
+    const DWORD64 previousRsp = context->Rsp;
+    const DWORD64 imageBase = GetStackModuleBase(process, previousRip);
+    PRUNTIME_FUNCTION entry = static_cast<PRUNTIME_FUNCTION>(GetStackFunctionTable(process, previousRip));
+    if (entry && imageBase) {
+        PVOID handlerData = nullptr;
+        DWORD64 establisherFrame = 0;
+        __try {
+            RtlVirtualUnwind(0, imageBase, previousRip, entry, context, &handlerData, &establisherFrame, nullptr);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            return FALSE;
+        }
+    }
+    else {
+        DWORD64 returnAddress = 0;
+        if (!ReadStackMemory(process, context->Rsp, &returnAddress, sizeof(returnAddress), nullptr)) {
+            return FALSE;
+        }
+        context->Rip = returnAddress;
+        context->Rsp += sizeof(returnAddress);
+    }
+    return context->Rip && context->Rsp >= previousRsp &&
+        (context->Rip != previousRip || context->Rsp != previousRsp);
+}
+
 size_t LogMyStackTrace(char* buf, size_t buf_size) {
     if (InStackWalk) {
         const char* empty = "\"callstack\":[]";
@@ -432,21 +455,19 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     } stackWalkExit;
 
     CONTEXT context;
-    STACKFRAME64 stackFrame;
-    DWORD machineType;
     HANDLE hProcess = GetCurrentProcess();
-    HANDLE hThread = GetCurrentThread();
     size_t written = 0;
 
     RtlCaptureContext(&context);
-    ZeroMemory(&stackFrame, sizeof(STACKFRAME64));
-    machineType = IMAGE_FILE_MACHINE_AMD64;
+#ifdef _UNITTEST
+    STACKFRAME64 stackFrame = {};
     stackFrame.AddrPC.Offset = context.Rip;
     stackFrame.AddrFrame.Offset = context.Rbp;
     stackFrame.AddrStack.Offset = context.Rsp;
     stackFrame.AddrPC.Mode = AddrModeFlat;
     stackFrame.AddrFrame.Mode = AddrModeFlat;
     stackFrame.AddrStack.Mode = AddrModeFlat;
+#endif
 
     char* begin_str = (char*) "\"callstack\":[";
     if (strcat_s(buf, buf_size, begin_str) != 0) {
@@ -458,10 +479,24 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
 
     int n = 0;
     int didWalk = 0;
-    while (g_StackWalk64(machineType, hProcess, hThread, &stackFrame, &context,
-        ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL))
-    {
-        DWORD64 address = stackFrame.AddrPC.Offset;
+    for (;;) {
+#ifdef _UNITTEST
+        if (g_StackWalk64) {
+            if (!g_StackWalk64(IMAGE_FILE_MACHINE_AMD64, hProcess, GetCurrentThread(), &stackFrame, &context,
+                ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL)) {
+                break;
+            }
+        }
+        else
+#endif
+        if (!UnwindNextFrame(hProcess, &context)) {
+            break;
+        }
+#ifdef _UNITTEST
+        const DWORD64 address = g_StackWalk64 ? stackFrame.AddrPC.Offset : context.Rip;
+#else
+        const DWORD64 address = context.Rip;
+#endif
         size_t w = 0;
 
         if (n > MAX_CALLSTACK_ENTRIES) {

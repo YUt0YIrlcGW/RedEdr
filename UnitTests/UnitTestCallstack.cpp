@@ -15,7 +15,6 @@
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 BOOL HooksInitialized = TRUE;
-extern BOOL IsSymInitialized;
 
 namespace {
     std::atomic<int> activeWalks{ 0 };
@@ -169,7 +168,6 @@ namespace UnitTests {
 
         // BUG-SLEEPMASK-REDEDR-HOOK / TC-REDEDR-HOOK-STACK-03
         TEST_METHOD(CallstackUsesBoundedLocalReadsAndUnwindQueries) {
-            IsSymInitialized = TRUE;
             SetStackWalk64ForTest(CheckLocalReadCallbacks);
             char buffer[256] = {};
             LogMyStackTrace(buffer, sizeof(buffer));
@@ -184,7 +182,6 @@ namespace UnitTests {
         }
 
         TEST_METHOD(CallstackCapturesRealFrames) {
-            IsSymInitialized = FALSE;
             HooksInitialized = TRUE;
             SetStackWalk64ForTest(nullptr);
             Assert::IsTrue(InitProcessQuery());
@@ -196,13 +193,10 @@ namespace UnitTests {
             Assert::IsTrue(stack["callstack"].is_array());
             Assert::IsFalse(stack["callstack"].empty());
             Assert::IsTrue(stack["callstack"][0]["addr"].get<uint64_t>() != 0);
-            SymCleanup(GetCurrentProcess());
-            IsSymInitialized = FALSE;
         }
 
         // BUG-REDEDR-ALLOC-CALLSTACK-JSON-01 / TC-REDEDR-ALLOC-CALLSTACK-JSON-01
         TEST_METHOD(AllocationEventIsValidJson) {
-            IsSymInitialized = TRUE;
             HooksInitialized = TRUE;
             SetStackWalk64ForTest(nullptr);
             Assert::IsTrue(InitProcessQuery());
@@ -228,7 +222,6 @@ namespace UnitTests {
 
         // BUG-REDEDR-ALLOC-CALLSTACK-01 / TC-REDEDR-ALLOC-CALLSTACK-01
         TEST_METHOD(CallstackReachesApplicationFrames) {
-            IsSymInitialized = FALSE;
             HooksInitialized = TRUE;
             SetStackWalk64ForTest(nullptr);
             Assert::IsTrue(InitProcessQuery());
@@ -240,8 +233,6 @@ namespace UnitTests {
             Assert::IsTrue(stack["callstack"].is_array());
             Assert::IsTrue(stack["callstack"].size() >= 12,
                 L"Must retain enough frames to reach application code beyond the hook internals");
-            SymCleanup(GetCurrentProcess());
-            IsSymInitialized = FALSE;
         }
     };
 }
