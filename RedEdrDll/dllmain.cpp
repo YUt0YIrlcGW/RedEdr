@@ -77,33 +77,10 @@ static NTSTATUS NTAPI Catch_NtAllocateVirtualMemory(
     // Execute real function
     NTSTATUS ret = Real_NtAllocateVirtualMemory(ProcessHandle, BaseAddress, ZeroBits, RegionSize, AllocationType, Protect);
 
-    // Real address
-    PVOID addr = (BaseAddress != NULL) ? *BaseAddress : NULL;
-    SIZE_T size = (RegionSize != NULL) ? *RegionSize : NULL;
-
-    int offset = 0;
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "{");
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"type\":\"dll\",");
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"time\":%llu,", time);
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"pid\":%lu,", (DWORD)GetCurrentProcessId());
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"tid\":%lu,", (DWORD)GetCurrentThreadId());
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"func\":\"NtAllocateVirtualMemory\",");
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"handle\":%lld,", (long long)ProcessHandle);
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr\":%llu,", addr);
-    if (addr_req != NULL && addr_req != addr) {
-        offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"addr_req\":%llu,", addr_req);
+    if (FormatNtAllocateVirtualMemoryEvent(buf, sizeof(buf), time, ProcessHandle, BaseAddress,
+        ZeroBits, RegionSize, AllocationType, Protect, addr_req, size_req, ret) > 0) {
+        SendDllPipe(buf);
     }
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"zero\":%llu,", ZeroBits);
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size\":%llu,", size);
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"size_req\":%llu,", size_req);
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"alloc_type\":%lu,", AllocationType);
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"protect\":\"%s\",", getMemoryRegionProtect(Protect));
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "\"return\":%ld", ret);
-    offset += FormatBuffer(buf + offset, DATA_BUFFER_SIZE - offset, "}");
-
-    offset += LogMyStackTrace(&buf[offset], DATA_BUFFER_SIZE - offset);
-
-    SendDllPipe(buf);
 
     return ret;
 }

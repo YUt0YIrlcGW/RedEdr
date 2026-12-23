@@ -199,6 +199,32 @@ namespace UnitTests {
             IsSymInitialized = FALSE;
         }
 
+        // BUG-REDEDR-ALLOC-CALLSTACK-JSON-01 / TC-REDEDR-ALLOC-CALLSTACK-JSON-01
+        TEST_METHOD(AllocationEventIsValidJson) {
+            IsSymInitialized = TRUE;
+            HooksInitialized = TRUE;
+            SetStackWalk64ForTest(nullptr);
+            Assert::IsTrue(InitProcessQuery());
+            PVOID address = reinterpret_cast<PVOID>(0x20000);
+            SIZE_T size = 0x4000;
+            char buffer[8192] = {};
+            const int written = FormatNtAllocateVirtualMemoryEvent(buffer, sizeof(buffer), 1234,
+                reinterpret_cast<HANDLE>(-1), &address, 0, &size, MEM_COMMIT, PAGE_READWRITE,
+                reinterpret_cast<PVOID>(0x10000), 0x3000, 0);
+            Assert::IsTrue(written > 0);
+            Logger::WriteMessage(buffer);
+            const auto event = nlohmann::json::parse(std::string(buffer, written));
+            Assert::AreEqual(std::string("NtAllocateVirtualMemory"), event["func"].get<std::string>());
+            Assert::AreEqual(1234, event["time"].get<int>());
+            Assert::AreEqual(0x20000ULL, event["addr"].get<uint64_t>());
+            Assert::AreEqual(0x10000ULL, event["addr_req"].get<uint64_t>());
+            Assert::AreEqual(0x4000ULL, event["size"].get<uint64_t>());
+            Assert::AreEqual(0x3000ULL, event["size_req"].get<uint64_t>());
+            Assert::AreEqual(0, event["return"].get<int>());
+            Assert::IsTrue(event["callstack"].is_array());
+            Assert::IsFalse(event["callstack"].empty());
+        }
+
         // BUG-REDEDR-ALLOC-CALLSTACK-01 / TC-REDEDR-ALLOC-CALLSTACK-01
         TEST_METHOD(CallstackReachesApplicationFrames) {
             IsSymInitialized = FALSE;

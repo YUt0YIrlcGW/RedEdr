@@ -9,6 +9,7 @@
 #include "piping.h"
 #include "logging.h"
 #include "process_query.h"
+#include "utils.h"
 
 #pragma comment(lib, "dbghelp.lib")
 
@@ -188,6 +189,52 @@ int FormatBuffer(char* buffer, size_t size, const char* format, ...) {
         return -1;
     }
     return static_cast<int>(used);
+}
+
+int FormatNtAllocateVirtualMemoryEvent(char* buf, size_t buf_size, uint64_t time,
+    HANDLE ProcessHandle, const PVOID* BaseAddress, ULONG_PTR ZeroBits, const SIZE_T* RegionSize,
+    ULONG AllocationType, ULONG Protect, PVOID addr_req, SIZE_T size_req, NTSTATUS ret) {
+    if (buf == NULL || buf_size == 0) {
+        return -1;
+    }
+    size_t offset = 0;
+#define APPEND_EVENT(...) do { \
+        int written = FormatBuffer(buf + offset, buf_size - offset, __VA_ARGS__); \
+        if (written < 0) { \
+            buf[0] = '\0'; \
+            return -1; \
+        } \
+        offset += static_cast<size_t>(written); \
+    } while (0)
+
+    PVOID addr = (BaseAddress != NULL) ? *BaseAddress : NULL;
+    SIZE_T size = (RegionSize != NULL) ? *RegionSize : 0;
+    APPEND_EVENT("{");
+    APPEND_EVENT("\"type\":\"dll\",");
+    APPEND_EVENT("\"time\":%llu,", static_cast<unsigned long long>(time));
+    APPEND_EVENT("\"pid\":%lu,", static_cast<DWORD>(GetCurrentProcessId()));
+    APPEND_EVENT("\"tid\":%lu,", static_cast<DWORD>(GetCurrentThreadId()));
+    APPEND_EVENT("\"func\":\"NtAllocateVirtualMemory\",");
+    APPEND_EVENT("\"handle\":%lld,", reinterpret_cast<long long>(ProcessHandle));
+    APPEND_EVENT("\"addr\":%llu,", reinterpret_cast<unsigned long long>(addr));
+    if (addr_req != NULL && addr_req != addr) {
+        APPEND_EVENT("\"addr_req\":%llu,", reinterpret_cast<unsigned long long>(addr_req));
+    }
+    APPEND_EVENT("\"zero\":%llu,", static_cast<unsigned long long>(ZeroBits));
+    APPEND_EVENT("\"size\":%llu,", static_cast<unsigned long long>(size));
+    APPEND_EVENT("\"size_req\":%llu,", static_cast<unsigned long long>(size_req));
+    APPEND_EVENT("\"alloc_type\":%lu,", AllocationType);
+    APPEND_EVENT("\"protect\":\"%s\",", getMemoryRegionProtect(Protect));
+    APPEND_EVENT("\"return\":%ld", ret);
+    APPEND_EVENT("}");
+    size_t written = LogMyStackTrace(buf + offset, buf_size - offset);
+    if (written == 0) {
+        buf[0] = '\0';
+        return -1;
+    }
+    offset += written;
+#undef APPEND_EVENT
+    return static_cast<int>(offset);
 }
 
 typedef enum _MEMORY_INFORMATION_CLASS {

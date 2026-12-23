@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <winternl.h>  // needs to be on bottom?
 #include <dbghelp.h>
+#include <cstdint>
 
 typedef BOOL(WINAPI* StackWalk64Function)(DWORD, HANDLE, HANDLE, LPSTACKFRAME64, PVOID,
     PREAD_PROCESS_MEMORY_ROUTINE64, PFUNCTION_TABLE_ACCESS_ROUTINE64,
@@ -16,6 +17,9 @@ void SetThreadCreationCallbacksForTest(CreateThreadForTestFn createThread, Close
 
 BOOL InitializeHooksOnProcessAttach();
 int FormatBuffer(char* buffer, size_t size, const char* format, ...);
+int FormatNtAllocateVirtualMemoryEvent(char* buffer, size_t size, uint64_t time,
+    HANDLE ProcessHandle, const PVOID* BaseAddress, ULONG_PTR ZeroBits, const SIZE_T* RegionSize,
+    ULONG AllocationType, ULONG Protect, PVOID addr_req, SIZE_T size_req, NTSTATUS ret);
 
 // Pipe
 void InitDllPipe();
