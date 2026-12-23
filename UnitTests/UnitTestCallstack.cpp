@@ -115,19 +115,6 @@ namespace {
         return FALSE;
     }
 
-    int osCaptureCalls = 0;
-    USHORT WINAPI ControlledOsBacktrace(DWORD skip, DWORD count, PVOID* frames, PDWORD hash) {
-        osCaptureCalls++;
-        Assert::AreEqual(0UL, skip);
-        Assert::AreEqual(static_cast<DWORD>(MAX_CALLSTACK_ENTRIES + 1), count);
-        Assert::IsNull(hash);
-        static char marker[64];
-        for (DWORD index = 0; index < 3; ++index) {
-            frames[index] = marker + index * 8;
-        }
-        return 3;
-    }
-
     std::vector<std::string> RunWalks(StackWalk64Function walker, int count) {
         activeWalks = 0;
         maximumWalks = 0;
@@ -154,23 +141,6 @@ namespace {
 namespace UnitTests {
     TEST_CLASS(CallstackTest) {
     public:
-        // BUG-REDEDR-CALLSTACK-CRASH-01 / TC-REDEDR-CALLSTACK-CRASH-01
-        TEST_METHOD(CallstackUsesOsBacktraceByDefault) {
-            IsSymInitialized = TRUE;
-            HooksInitialized = TRUE;
-            SetStackWalk64ForTest(nullptr);
-            struct ResetCapture {
-                ~ResetCapture() { SetCaptureStackBackTraceForTest(nullptr); }
-            } reset;
-            osCaptureCalls = 0;
-            SetCaptureStackBackTraceForTest(ControlledOsBacktrace);
-            char buffer[8192] = {};
-            LogMyStackTrace(buffer, sizeof(buffer));
-            Assert::AreEqual(1, osCaptureCalls);
-            const auto stack = nlohmann::json::parse("{" + std::string(buffer) + "}");
-            Assert::AreEqual(static_cast<size_t>(3), stack["callstack"].size());
-        }
-
         // BUG-SLEEPMASK-REDEDR-HOOK / TC-REDEDR-HOOK-STACK-01
         TEST_METHOD(CallstackSerializesConcurrentDbgHelpCalls) {
             secondWalk = CreateEventW(nullptr, TRUE, FALSE, nullptr);

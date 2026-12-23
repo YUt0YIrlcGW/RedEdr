@@ -11,9 +11,7 @@
 #include "process_query.h"
 #include "utils.h"
 
-#ifdef _UNITTEST
 #pragma comment(lib, "dbghelp.lib")
-#endif
 
 // Runtime config
 // Taken from server on pipe connect
@@ -281,25 +279,20 @@ void SendDllPipe(char* buffer) {
 /*************** Procinfo stuff ******************/
 
 extern BOOL HooksInitialized;
-
-std::mutex StackWalkMtx;
-static thread_local bool InStackWalk = false;
-static CaptureStackBackTraceFunction g_CaptureStackBackTrace = CaptureStackBackTrace;
-
 #ifdef _UNITTEST
 BOOL IsSymInitialized = FALSE;
-std::mutex InitSymMtx;
-static StackWalk64Function g_StackWalk64 = nullptr;
-
-void SetStackWalk64ForTest(StackWalk64Function walker) {
-    g_StackWalk64 = walker;
-}
-void SetCaptureStackBackTraceForTest(CaptureStackBackTraceFunction capture) {
-    g_CaptureStackBackTrace = capture ? capture : CaptureStackBackTrace;
-}
 #endif
 
+// DbgHelp is single-threaded; symbol work from a hook can also reenter this capture.
+std::mutex StackWalkMtx;
+static thread_local bool InStackWalk = false;
+static StackWalk64Function g_StackWalk64 = StackWalk64;
+
 #ifdef _UNITTEST
+void SetStackWalk64ForTest(StackWalk64Function walker) {
+    g_StackWalk64 = walker ? walker : StackWalk64;
+}
+#endif
 
 static BOOL WINAPI ReadStackMemory(HANDLE process, DWORD64 address, PVOID buffer, DWORD size, LPDWORD bytesRead) {
     if (bytesRead) {
@@ -427,23 +420,6 @@ static PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
     return addressRva >= result.BeginAddress && addressRva < result.EndAddress ? &result : nullptr;
 }
 
-void doInitSym(HANDLE hProcess) {
-    // First thread gonna do the shit. 
-    // All others gonna wait.
-    std::lock_guard<std::mutex> lock(InitSymMtx);
-    
-    // Dont record all the stuff SymInitialize()
-    // is doing (disable hooking output)
-    HooksInitialized = FALSE;
-
-    SymInitialize(hProcess, NULL, FALSE);
-
-    // Re-enable hooking output
-    HooksInitialized = TRUE;
-}
-#endif
-
-
 size_t LogMyStackTrace(char* buf, size_t buf_size) {
     if (InStackWalk) {
         const char* empty = "\"callstack\":[]";
@@ -455,42 +431,22 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
         ~StackWalkExit() { InStackWalk = false; }
     } stackWalkExit;
 
+    CONTEXT context;
+    STACKFRAME64 stackFrame;
+    DWORD machineType;
     HANDLE hProcess = GetCurrentProcess();
-    PVOID frames[MAX_CALLSTACK_ENTRIES + 1] = {};
-    USHORT captured = 0;
-#ifdef _UNITTEST
-    if (g_StackWalk64) {
-        CONTEXT context;
-        STACKFRAME64 stackFrame;
-        HANDLE hThread = GetCurrentThread();
-        if (!IsSymInitialized) {
-            doInitSym(hProcess);
-            IsSymInitialized = TRUE;
-        }
-        RtlCaptureContext(&context);
-        ZeroMemory(&stackFrame, sizeof(stackFrame));
-        stackFrame.AddrPC.Offset = context.Rip;
-        stackFrame.AddrFrame.Offset = context.Rbp;
-        stackFrame.AddrStack.Offset = context.Rsp;
-        stackFrame.AddrPC.Mode = AddrModeFlat;
-        stackFrame.AddrFrame.Mode = AddrModeFlat;
-        stackFrame.AddrStack.Mode = AddrModeFlat;
-        captured = 0;
-        while (g_StackWalk64(IMAGE_FILE_MACHINE_AMD64, hProcess, hThread, &stackFrame, &context,
-            ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL)) {
-            if (captured >= MAX_CALLSTACK_ENTRIES + 1) {
-                break;
-            }
-            frames[captured++] = (PVOID)stackFrame.AddrPC.Offset;
-        }
-    }
-    else {
-        captured = g_CaptureStackBackTrace(0, MAX_CALLSTACK_ENTRIES + 1, frames, NULL);
-    }
-#endif
-#ifndef _UNITTEST
-    captured = g_CaptureStackBackTrace(0, MAX_CALLSTACK_ENTRIES + 1, frames, NULL);
-#endif
+    HANDLE hThread = GetCurrentThread();
+    size_t written = 0;
+
+    RtlCaptureContext(&context);
+    ZeroMemory(&stackFrame, sizeof(STACKFRAME64));
+    machineType = IMAGE_FILE_MACHINE_AMD64;
+    stackFrame.AddrPC.Offset = context.Rip;
+    stackFrame.AddrFrame.Offset = context.Rbp;
+    stackFrame.AddrStack.Offset = context.Rsp;
+    stackFrame.AddrPC.Mode = AddrModeFlat;
+    stackFrame.AddrFrame.Mode = AddrModeFlat;
+    stackFrame.AddrStack.Mode = AddrModeFlat;
 
     char* begin_str = (char*) "\"callstack\":[";
     if (strcat_s(buf, buf_size, begin_str) != 0) {
@@ -498,23 +454,40 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     }
     buf_size -= strlen(begin_str);
     buf += strlen(begin_str);
-    size_t written = strlen(begin_str);
-    for (USHORT n = 0; n < captured; ++n) {
-        DWORD64 address = (DWORD64)(UINT_PTR)frames[n];
-        ProcessAddrInfoRet processAddrInfoRet = ProcessAddrInfo(hProcess, (PVOID)address);
-        size_t w = FormatBuffer(buf, buf_size,
-            "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
-            n, address, (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,
-            processAddrInfoRet.region_size, processAddrInfoRet.state,
-            processAddrInfoRet.protectStr.c_str(), processAddrInfoRet.typeStr.c_str());
+    written += strlen(begin_str);
+
+    int n = 0;
+    int didWalk = 0;
+    while (g_StackWalk64(machineType, hProcess, hThread, &stackFrame, &context,
+        ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL))
+    {
+        DWORD64 address = stackFrame.AddrPC.Offset;
+        size_t w = 0;
+
+        if (n > MAX_CALLSTACK_ENTRIES) {
+            break;
+        }
+
+        didWalk = 1;
+        ProcessAddrInfoRet processAddrInfoRet = ProcessAddrInfo(hProcess, (PVOID) address);
+        w = FormatBuffer(buf, buf_size, "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
+            n,
+            address,
+            (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,
+            processAddrInfoRet.region_size,
+            processAddrInfoRet.state,
+            processAddrInfoRet.protectStr.c_str(),
+            processAddrInfoRet.typeStr.c_str());
         if (w == 0 || w >= buf_size) {
             return 0;
         }
         buf_size -= w;
         buf += w;
         written += w;
+        n += 1;
     }
-    if (captured != 0) {
+
+    if (didWalk) {
         buf[strlen(buf) - 1] = ']';
         buf[strlen(buf)] = '\0';
     }
@@ -524,6 +497,7 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
     else {
         written += 1;
     }
+
     return written;
 }
 
