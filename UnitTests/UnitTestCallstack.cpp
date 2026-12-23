@@ -233,6 +233,8 @@ namespace UnitTests {
             Assert::IsTrue(InitProcessQuery());
             char buffer[8192] = {};
             const size_t written = CaptureSnapshotForTest(buffer, sizeof(buffer));
+            Logger::WriteMessage(std::to_string(written).c_str());
+            Logger::WriteMessage(buffer);
             Assert::IsTrue(written > 0);
             const auto event = nlohmann::json::parse("{" + std::string(buffer, written) + "}");
             Assert::IsTrue(event["callstack"].is_array());

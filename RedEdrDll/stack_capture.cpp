@@ -189,6 +189,27 @@ PVOID WINAPI GetStackFunctionTable(HANDLE process, DWORD64 address) {
     return addressRva >= result.BeginAddress && addressRva < result.EndAddress ? &result : nullptr;
 }
 
+BOOL MapCaptureAddress(StackCapture* capture, DWORD64 original, DWORD64* mapped) {
+    if (!capture || original < capture->stackBase) {
+        return FALSE;
+    }
+    const DWORD64 offset = original - capture->stackBase;
+    if (offset > capture->stackSize) {
+        return FALSE;
+    }
+    *mapped = reinterpret_cast<DWORD64>(capture->stack + offset);
+    return TRUE;
+}
+
+BOOL RestoreCaptureAddress(StackCapture* capture, DWORD64 mapped, DWORD64* original, BOOL optional) {
+    const DWORD64 start = reinterpret_cast<DWORD64>(capture->stack);
+    if (mapped < start || mapped > start + capture->stackSize) {
+        return optional;
+    }
+    *original = capture->stackBase + (mapped - start);
+    return TRUE;
+}
+
 BOOL UnwindNextFrame(HANDLE process, CONTEXT* context) {
     if (!context || !context->Rip) {
         return FALSE;
@@ -200,10 +221,30 @@ BOOL UnwindNextFrame(HANDLE process, CONTEXT* context) {
     if (entry && imageBase) {
         PVOID handlerData = nullptr;
         DWORD64 establisherFrame = 0;
+        DWORD64 mappedRsp = 0;
+        DWORD64 mappedRbp = 0;
+        if (!MapCaptureAddress(CaptureWalking, previousRsp, &mappedRsp)) {
+            return FALSE;
+        }
+        const BOOL mapRbp = MapCaptureAddress(CaptureWalking, context->Rbp, &mappedRbp);
+        context->Rsp = mappedRsp;
+        if (mapRbp) {
+            context->Rbp = mappedRbp;
+        }
+        BOOL unwound = TRUE;
         __try {
             RtlVirtualUnwind(0, imageBase, previousRip, entry, context, &handlerData, &establisherFrame, nullptr);
         }
         __except (EXCEPTION_EXECUTE_HANDLER) {
+            unwound = FALSE;
+        }
+        if (!RestoreCaptureAddress(CaptureWalking, context->Rsp, &context->Rsp, FALSE)) {
+            return FALSE;
+        }
+        if (mapRbp && !RestoreCaptureAddress(CaptureWalking, context->Rbp, &context->Rbp, TRUE)) {
+            return FALSE;
+        }
+        if (!unwound) {
             return FALSE;
         }
     }
@@ -220,6 +261,9 @@ BOOL UnwindNextFrame(HANDLE process, CONTEXT* context) {
 }
 
 size_t WriteStackCapture(StackCapture* capture, char* buffer, size_t size) {
+    if (!capture || !buffer || size < 16) {
+        return 0;
+    }
     if (!EnterStackWalk()) {
         return AppendEmptyStack(buffer, size);
     }
@@ -243,6 +287,7 @@ size_t WriteStackCapture(StackCapture* capture, char* buffer, size_t size) {
             (unsigned long long)(UINT_PTR)info.base_addr, info.region_size, info.state,
             info.protectStr.c_str(), info.typeStr.c_str());
         if (written < 0 || static_cast<size_t>(written) >= remaining) {
+            LOG_A(LOG_ERROR, "Snapshot frame formatting failed: written=%d used=%zu size=%zu", written, used, size);
             return 0;
         }
         used += static_cast<size_t>(written);
@@ -264,6 +309,7 @@ StackCapture* CreateCapture() {
     capture->stackBase = capture->context.Rsp;
     if (!ReadStackMemory(GetCurrentProcess(), capture->stackBase, capture->stack,
         CAPTURE_STACK_BYTES, &capture->stackSize)) {
+        LOG_A(LOG_ERROR, "Could not capture the current stack snapshot");
         HeapFree(GetProcessHeap(), 0, capture);
         return nullptr;
     }
@@ -378,6 +424,9 @@ BOOL StackCaptureSend(const char* buffer) {
 }
 
 size_t LogMyStackTrace(char* buf, size_t buf_size) {
+    if (!buf || buf_size < 16) {
+        return 0;
+    }
 #ifdef _UNITTEST
     if (!EnterStackWalk()) {
         return AppendEmptyStack(buf, buf_size);
