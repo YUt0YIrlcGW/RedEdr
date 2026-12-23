@@ -11,7 +11,9 @@
 #include "process_query.h"
 #include "utils.h"
 
+#ifdef _UNITTEST
 #pragma comment(lib, "dbghelp.lib")
+#endif
 
 // Runtime config
 // Taken from server on pipe connect
@@ -279,23 +281,25 @@ void SendDllPipe(char* buffer) {
 /*************** Procinfo stuff ******************/
 
 extern BOOL HooksInitialized;
-BOOL IsSymInitialized = FALSE;
 
-std::mutex InitSymMtx;
-// DbgHelp is single-threaded; symbol work from a hook can also reenter this capture.
 std::mutex StackWalkMtx;
 static thread_local bool InStackWalk = false;
-static StackWalk64Function g_StackWalk64 = StackWalk64;
 static CaptureStackBackTraceFunction g_CaptureStackBackTrace = CaptureStackBackTrace;
 
 #ifdef _UNITTEST
+BOOL IsSymInitialized = FALSE;
+std::mutex InitSymMtx;
+static StackWalk64Function g_StackWalk64 = nullptr;
+
 void SetStackWalk64ForTest(StackWalk64Function walker) {
-    g_StackWalk64 = walker ? walker : StackWalk64;
+    g_StackWalk64 = walker;
 }
 void SetCaptureStackBackTraceForTest(CaptureStackBackTraceFunction capture) {
     g_CaptureStackBackTrace = capture ? capture : CaptureStackBackTrace;
 }
 #endif
+
+#ifdef _UNITTEST
 
 static BOOL WINAPI ReadStackMemory(HANDLE process, DWORD64 address, PVOID buffer, DWORD size, LPDWORD bytesRead) {
     if (bytesRead) {
@@ -437,6 +441,7 @@ void doInitSym(HANDLE hProcess) {
     // Re-enable hooking output
     HooksInitialized = TRUE;
 }
+#endif
 
 
 size_t LogMyStackTrace(char* buf, size_t buf_size) {
@@ -450,92 +455,75 @@ size_t LogMyStackTrace(char* buf, size_t buf_size) {
         ~StackWalkExit() { InStackWalk = false; }
     } stackWalkExit;
 
-    CONTEXT context;
-    STACKFRAME64 stackFrame;
-    DWORD machineType;
     HANDLE hProcess = GetCurrentProcess();
-    HANDLE hThread = GetCurrentThread();
-    size_t written = 0;
-
-    if (!IsSymInitialized) {
-        doInitSym(hProcess);
-        IsSymInitialized = TRUE;
+    PVOID frames[MAX_CALLSTACK_ENTRIES + 1] = {};
+    USHORT captured = 0;
+#ifdef _UNITTEST
+    if (g_StackWalk64) {
+        CONTEXT context;
+        STACKFRAME64 stackFrame;
+        HANDLE hThread = GetCurrentThread();
+        if (!IsSymInitialized) {
+            doInitSym(hProcess);
+            IsSymInitialized = TRUE;
+        }
+        RtlCaptureContext(&context);
+        ZeroMemory(&stackFrame, sizeof(stackFrame));
+        stackFrame.AddrPC.Offset = context.Rip;
+        stackFrame.AddrFrame.Offset = context.Rbp;
+        stackFrame.AddrStack.Offset = context.Rsp;
+        stackFrame.AddrPC.Mode = AddrModeFlat;
+        stackFrame.AddrFrame.Mode = AddrModeFlat;
+        stackFrame.AddrStack.Mode = AddrModeFlat;
+        captured = 0;
+        while (g_StackWalk64(IMAGE_FILE_MACHINE_AMD64, hProcess, hThread, &stackFrame, &context,
+            ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL)) {
+            if (captured >= MAX_CALLSTACK_ENTRIES + 1) {
+                break;
+            }
+            frames[captured++] = (PVOID)stackFrame.AddrPC.Offset;
+        }
     }
+    else {
+        captured = g_CaptureStackBackTrace(0, MAX_CALLSTACK_ENTRIES + 1, frames, NULL);
+    }
+#endif
+#ifndef _UNITTEST
+    captured = g_CaptureStackBackTrace(0, MAX_CALLSTACK_ENTRIES + 1, frames, NULL);
+#endif
 
-    RtlCaptureContext(&context);
-    ZeroMemory(&stackFrame, sizeof(STACKFRAME64));
-    machineType = IMAGE_FILE_MACHINE_AMD64;
-    stackFrame.AddrPC.Offset = context.Rip;
-    stackFrame.AddrFrame.Offset = context.Rbp;
-    stackFrame.AddrStack.Offset = context.Rsp;
-    stackFrame.AddrPC.Mode = AddrModeFlat;
-    stackFrame.AddrFrame.Mode = AddrModeFlat;
-    stackFrame.AddrStack.Mode = AddrModeFlat;
-
-    // FUUUUU
     char* begin_str = (char*) "\"callstack\":[";
-    int l = strcat_s(buf, buf_size, begin_str);
+    if (strcat_s(buf, buf_size, begin_str) != 0) {
+        return 0;
+    }
     buf_size -= strlen(begin_str);
     buf += strlen(begin_str);
-    written += strlen(begin_str);
-
-    MEMORY_BASIC_INFORMATION mbi;
-    int n = 0;
-    SIZE_T returnLength = 0;
-    int didWalk = 0;
-    while (g_StackWalk64(machineType, hProcess, hThread, &stackFrame, &context,
-        ReadStackMemory, GetStackFunctionTable, GetStackModuleBase, NULL))
-    {
-        DWORD64 address = stackFrame.AddrPC.Offset;
-        size_t w = 0;
-
-        if (n > MAX_CALLSTACK_ENTRIES) {
-            // dont go too deep
-            break;
-        }
-        /*if (buf_size > DATA_BUFFER_SIZE - 2) { // -2 for ending ]
-            // as buf_size is size_t, it will underflow when too much callstack is appended
-            LOG_A(LOG_WARNING, "StackWalk: Not enough space for whole stack, stopped at %i", n);
-            break;
-        }*/
-
-        didWalk = 1;
-        ProcessAddrInfoRet processAddrInfoRet = ProcessAddrInfo(hProcess, (PVOID) address);
-        w = FormatBuffer(buf, buf_size, "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
-            n, 
-            address, 
-            (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,
-            processAddrInfoRet.region_size,
-            processAddrInfoRet.state,
-            processAddrInfoRet.protectStr.c_str(),
-            processAddrInfoRet.typeStr.c_str());
-        if (w == 0) {
-            LOG_A(LOG_ERROR, "Error writing callstack entry, not enough space? %d", buf_size);
-            break;
+    size_t written = strlen(begin_str);
+    for (USHORT n = 0; n < captured; ++n) {
+        DWORD64 address = (DWORD64)(UINT_PTR)frames[n];
+        ProcessAddrInfoRet processAddrInfoRet = ProcessAddrInfo(hProcess, (PVOID)address);
+        size_t w = FormatBuffer(buf, buf_size,
+            "{\"idx\":%i,\"addr\":%llu,\"page_addr\":%llu,\"size\":%zu,\"state\":%lu,\"protect\":\"%s\",\"type\":\"%s\"},",
+            n, address, (unsigned long long)(UINT_PTR)processAddrInfoRet.base_addr,
+            processAddrInfoRet.region_size, processAddrInfoRet.state,
+            processAddrInfoRet.protectStr.c_str(), processAddrInfoRet.typeStr.c_str());
+        if (w == 0 || w >= buf_size) {
+            return 0;
         }
         buf_size -= w;
         buf += w;
         written += w;
-        n += 1;
     }
-
-    // remove last comma if we added at least one entry
-    if (didWalk) {
+    if (captured != 0) {
         buf[strlen(buf) - 1] = ']';
-        buf[strlen(buf) - 0] = '\x00';
+        buf[strlen(buf)] = '\0';
+    }
+    else if (strcat_s(buf, buf_size, "]") != 0) {
+        return 0;
     }
     else {
-        strcat_s(buf, buf_size, "]");
         written += 1;
     }
-
-    // We should have space...
-    //l = wcscat_s(buf, buf_size, L"]");
-    //written += 1;
-
-    // Cleanup after stack walk
-    //SymCleanup(hProcess);
-
     return written;
 }
 

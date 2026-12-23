@@ -29,7 +29,6 @@ void InitDllPipe();
 void SendDllPipe(char* buffer);
 
 // Proc
-void doInitSym(HANDLE hProcess);
 size_t LogMyStackTrace(char* buf, size_t buf_size);
 
 // Utils
