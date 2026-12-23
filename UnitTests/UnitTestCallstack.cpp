@@ -227,6 +227,18 @@ namespace UnitTests {
             Assert::IsFalse(event["callstack"].empty());
         }
 
+        // BUG-REDEDR-HEAP-CORRUPTION-01 / TC-REDEDR-HEAP-CORRUPTION-01
+        TEST_METHOD(SnapshotCaptureDoesNotUseProcessHeap) {
+            HooksInitialized = TRUE;
+            Assert::IsTrue(InitProcessQuery());
+            void* capture = CreateCaptureForTest();
+            Assert::IsNotNull(capture);
+            const BOOL processHeapOwned = HeapValidate(GetProcessHeap(), 0, capture);
+            ReleaseCaptureForTest(capture);
+            Assert::IsFalse(processHeapOwned,
+                L"Captures must not allocate from the heap whose virtual-memory operations are hooked");
+        }
+
         TEST_METHOD(SnapshotCaptureProducesValidJson) {
             HooksInitialized = TRUE;
             SetStackWalk64ForTest(nullptr);

@@ -541,6 +541,14 @@ void SetStackWalk64ForTest(StackWalk64Function walker) {
     StackWalkerForTest = walker;
 }
 
+void* CreateCaptureForTest() {
+    return CreateCapture();
+}
+
+void ReleaseCaptureForTest(void* capture) {
+    ReleaseCapture(static_cast<StackCapture*>(capture), "test");
+}
+
 size_t CaptureSnapshotForTest(char* buffer, size_t size) {
     StackCapture* capture = CreateCapture();
     if (!capture) {
