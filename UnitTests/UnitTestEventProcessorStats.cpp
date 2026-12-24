@@ -71,8 +71,10 @@ namespace UnitTests
                 R"({"type":"etw","etw_provider_name":"Microsoft-Antimalware-Engine","event":"Behavior Monitoring BmInternal"})"
             });
             const auto stats = processor.GetStats();
+            Assert::IsTrue(stats.contains("num_detection") && stats.contains("detection_names"),
+                L"behavior detection count and names must be present");
             Assert::AreEqual(6, stats["events_count"].get<int>());
-            Assert::AreEqual(4, stats["num_detection"].get<int>());
+            Assert::AreEqual(5, stats["num_detection"].get<int>());
             Assert::AreEqual(1, stats["num_etw"].get<int>());
             Assert::AreEqual(static_cast<size_t>(4), stats["detection_names"].size());
             Assert::AreEqual("Behavior:Win32/LsassCodeInjector.A", stats["detection_names"][0].get<std::string>().c_str());
