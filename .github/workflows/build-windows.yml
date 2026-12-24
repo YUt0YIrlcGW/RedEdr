@@ -92,10 +92,11 @@ jobs:
             'TargetRefreshClearsPreviousObservation',
             'ReusedPidRefreshesCachedIdentity',
             'SnapshotCaptureDoesNotUseProcessHeap',
-            'SnapshotCaptureFailureProducesValidJson'
+            'SnapshotCaptureFailureProducesValidJson',
+            'BugRededrStatsCountsDefenderDetections'
           )
           $random = [Random]::new(20261220)
-          $order = 0..27 | Sort-Object { $random.Next() }
+          $order = 0..29 | Sort-Object { $random.Next() }
           Write-Host "Callstack regression order: $($order -join ',')"
           foreach ($index in $order) {
             $test = $names[$index % $names.Count]

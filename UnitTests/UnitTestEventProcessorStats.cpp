@@ -58,6 +58,32 @@ namespace UnitTests
             Assert::AreEqual(static_cast<size_t>(3), nlohmann::json::parse(processor.GetAllAsJson()).size());
         }
 
+        // BUG-REDEDR-DETECTION-STATS-01 / TC-REDEDR-DETECTION-STATS-01
+        TEST_METHOD(BugRededrStatsCountsDefenderDetections) {
+            EventProcessor processor;
+            processor.init();
+            processor.AnalyzeNewEvents({
+                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/RemoteThreadCreateSystemRID"})",
+                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/PassTheHash"})",
+                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/LsassCodeInjector.A"})",
+                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/MimiTrigger.SA"})",
+                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/PassTheHash"})",
+                R"({"type":"etw","etw_provider_name":"Microsoft-Antimalware-Engine","event":"Behavior Monitoring BmInternal"})"
+            });
+            const auto stats = processor.GetStats();
+            Assert::AreEqual(6, stats["events_count"].get<int>());
+            Assert::AreEqual(4, stats["num_detection"].get<int>());
+            Assert::AreEqual(1, stats["num_etw"].get<int>());
+            Assert::AreEqual(static_cast<size_t>(4), stats["detection_names"].size());
+            Assert::AreEqual("Behavior:Win32/LsassCodeInjector.A", stats["detection_names"][0].get<std::string>().c_str());
+            Assert::AreEqual("Behavior:Win32/MimiTrigger.SA", stats["detection_names"][1].get<std::string>().c_str());
+            Assert::AreEqual("Behavior:Win32/PassTheHash", stats["detection_names"][2].get<std::string>().c_str());
+            Assert::AreEqual("Behavior:Win32/RemoteThreadCreateSystemRID", stats["detection_names"][3].get<std::string>().c_str());
+            processor.ResetData();
+            Assert::AreEqual(0, processor.GetStats()["num_detection"].get<int>());
+            Assert::IsTrue(processor.GetStats()["detection_names"].empty());
+        }
+
         TEST_METHOD(BugRededrJournalRetainsLargeHistory) {
             bool old_hide_full_output = g_Config.hide_full_output;
             g_Config.hide_full_output = true;
