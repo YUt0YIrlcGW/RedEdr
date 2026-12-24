@@ -4,6 +4,7 @@
 #include <vector>
 #include <string>
 #include <mutex>
+#include <set>
 #include <fstream>
 #include <utility>
 
@@ -39,6 +40,8 @@ private:
 	void GenerateNewTraceId();
 	void AppendToJournal(const nlohmann::json& j);
 
+	int num_detection = 0;
+	std::set<std::string> detection_names;
 	std::mutex output_mutex;
 	std::ofstream journal;
 	std::string journal_path;

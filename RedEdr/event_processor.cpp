@@ -39,6 +39,8 @@ void EventProcessor::init() {
 	num_etw = 0;
 	num_etwti = 0;
 	num_dll = 0;
+    num_detection = 0;
+    detection_names.clear();
     event_count = 0;
     GenerateNewTraceId();
     CreateDirectoryA("C:\\RedEdr", NULL);
@@ -304,6 +306,15 @@ void EventProcessor::PrintEvent(nlohmann::json j) {
 
 
 void EventProcessor::EventStats(nlohmann::json& j) {
+    if (j["type"].is_number_integer() && j["type"].get<int>() == 1 &&
+        j.value("event", "") == "Behavior Monitoring BmDetection") {
+        num_detection += 1;
+        const std::string name = j.value("name", "");
+        if (!name.empty()) {
+            detection_names.insert(name);
+        }
+        return;
+    }
     if (j["type"] == "kernel") {
         num_kernel += 1;
     }
@@ -450,13 +461,19 @@ void EventProcessor::WriteEventsAsJson(std::ostream& output) {
 
 nlohmann::json EventProcessor::GetStats() {
     std::lock_guard<std::mutex> lock(output_mutex);
+    nlohmann::json names = nlohmann::json::array();
+    for (const auto& name : detection_names) {
+        names.push_back(name);
+    }
     return {
         {"events_count", event_count},
         {"last_id", journal_records > 0 ? journal_records - 1 : 0},
         {"num_kernel", num_kernel},
         {"num_etw", num_etw},
         {"num_etwti", num_etwti},
-        {"num_dll", num_dll}
+        {"num_dll", num_dll},
+        {"num_detection", num_detection},
+        {"detection_names", names}
     };
 }
 

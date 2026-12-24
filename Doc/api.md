@@ -38,6 +38,8 @@ Returns system statistics and counters.
   - `num_etw` - Number of ETW events
   - `num_etwti` - Number of ETW TI events
   - `num_dll` - Number of DLL events
+  - `num_detection` - Number of antimalware behavior detection events
+  - `detection_names` - Sorted unique behavior detection names
   - `num_process_cache` - Number of cached processes
 
 ### GET /api/save
