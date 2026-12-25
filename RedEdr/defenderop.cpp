@@ -139,7 +139,7 @@ nlohmann::json VariantToJsonScalar(const EVT_VARIANT& value) {
     case EvtVarTypeBoolean:
         return value.BooleanVal != 0;
     case EvtVarTypeFileTime:
-        return static_cast<uint64_t>(value.FileTimeVal.QuadPart);
+        return static_cast<uint64_t>(value.FileTimeVal);
     case EvtVarTypeHexInt32: {
         char buf[16];
         std::snprintf(buf, sizeof(buf), "0x%08lX", static_cast<unsigned long>(value.UInt32Val));

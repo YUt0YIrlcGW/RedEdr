@@ -189,7 +189,7 @@ namespace UnitTests
             values[kDefRecordId].Type = EvtVarTypeUInt64;
             values[kDefRecordId].UInt64Val = 999;
             values[kDefEventTime].Type = EvtVarTypeFileTime;
-            values[kDefEventTime].FileTimeVal.QuadPart = 134426269283991611ULL;
+            values[kDefEventTime].FileTimeVal = 134426269283991611ULL;
             setStr(kDefThreatName, L"Virus:DOS/EICAR_Test_File");
             setStr(kDefDetectionId, L"{D3B3291E-24C1-4392-879F-B9477B0C498A}");
             setStr(kDefProcessName, L"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
