@@ -4,6 +4,8 @@
 #include "event_processor.h"
 #include "json.hpp"
 #include "config.h"
+#include "antimalware_match.h"
+#include "trace_targets.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -63,27 +65,111 @@ namespace UnitTests
             EventProcessor processor;
             processor.init();
             processor.AnalyzeNewEvents({
-                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/RemoteThreadCreateSystemRID"})",
-                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/PassTheHash"})",
-                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/LsassCodeInjector.A"})",
-                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/MimiTrigger.SA"})",
-                R"({"type":1,"event":"Behavior Monitoring BmDetection","name":"Behavior:Win32/PassTheHash"})",
-                R"({"type":"etw","etw_provider_name":"Microsoft-Antimalware-Engine","event":"Behavior Monitoring BmInternal"})"
+                // Real Defender Operational 1116 detection verdicts (produced by the WinEvt reader)
+                R"({"type":"edr_event","source":"defender_operational","event_id":1116,"threat_name":"Virus:DOS/EICAR_Test_File","detection_id":"{D-1}"})",
+                R"({"type":"edr_event","source":"defender_operational","event_id":1116,"threat_name":"Behavior:Win32/LsassCodeInjector.A","detection_id":"{D-2}"})",
+                R"({"type":"edr_event","source":"defender_operational","event_id":1116,"threat_name":"Virus:DOS/EICAR_Test_File","detection_id":"{D-3}"})",
+                // Matching 1117 action records plus one 1118 remediation error
+                R"({"type":"edr_event","source":"defender_operational","event_id":1117,"threat_name":"Virus:DOS/EICAR_Test_File","detection_id":"{D-1}","action_id":2})",
+                R"({"type":"edr_event","source":"defender_operational","event_id":1117,"threat_name":"Behavior:Win32/LsassCodeInjector.A","detection_id":"{D-2}","action_id":3})",
+                R"({"type":"edr_event","source":"defender_operational","event_id":1118,"threat_name":"Virus:DOS/EICAR_Test_File","detection_id":"{D-3}","action_id":2})",
+                // Engine-level ETW detection telemetry (reported separately from 1116 verdicts)
+                R"({"type":"etw","etw_provider_name":"Microsoft-Antimalware-Engine","etw_event_id":113,"am_detection_event":true,"threat_name":"Behavior:Win32/Test"})",
+                R"({"type":"etw","etw_provider_name":"Microsoft-Antimalware-Engine","etw_event_id":74,"am_detection_event":true,"threatname":"Trojan:Win32/Test"})",
+                // Non-detection AM engine ETW event and an ETW-TI event
+                R"({"type":"etw","etw_provider_name":"Microsoft-Antimalware-Engine","etw_event_id":26,"event":"Behavior Monitoring BmProcessTerminate"})",
+                R"({"type":"etw","etw_provider_name":"Microsoft-Windows-Threat-Intelligence","etw_event_id":14,"event":"THREATINT_WRITEVM_REMOTE"})"
             });
-            const auto stats = processor.GetStats();
-            Assert::IsTrue(stats.contains("num_detection") && stats.contains("detection_names"),
-                L"behavior detection count and names must be present");
-            Assert::AreEqual(6, stats["events_count"].get<int>());
-            Assert::AreEqual(5, stats["num_detection"].get<int>());
-            Assert::AreEqual(1, stats["num_etw"].get<int>());
-            Assert::AreEqual(static_cast<size_t>(4), stats["detection_names"].size());
+            auto stats = processor.GetStats();
+            Assert::IsTrue(stats.contains("num_detection") && stats.contains("detection_names") &&
+                stats.contains("num_action") && stats.contains("num_action_error") &&
+                stats.contains("num_engine_detections"),
+                L"defender detection, action and engine counters must be present");
+            Assert::AreEqual(10, stats.value("events_count", -1));
+            Assert::AreEqual(3, stats.value("num_detection", -1));
+            Assert::AreEqual(2, stats.value("num_action", -1));
+            Assert::AreEqual(1, stats.value("num_action_error", -1));
+            Assert::AreEqual(2, stats.value("num_engine_detections", -1));
+            Assert::AreEqual(3, stats.value("num_etw", -1));
+            Assert::AreEqual(1, stats.value("num_etwti", -1));
+            Assert::AreEqual(static_cast<size_t>(2), stats["detection_names"].size());
             Assert::AreEqual("Behavior:Win32/LsassCodeInjector.A", stats["detection_names"][0].get<std::string>().c_str());
-            Assert::AreEqual("Behavior:Win32/MimiTrigger.SA", stats["detection_names"][1].get<std::string>().c_str());
-            Assert::AreEqual("Behavior:Win32/PassTheHash", stats["detection_names"][2].get<std::string>().c_str());
-            Assert::AreEqual("Behavior:Win32/RemoteThreadCreateSystemRID", stats["detection_names"][3].get<std::string>().c_str());
+            Assert::AreEqual("Virus:DOS/EICAR_Test_File", stats["detection_names"][1].get<std::string>().c_str());
             processor.ResetData();
-            Assert::AreEqual(0, processor.GetStats()["num_detection"].get<int>());
-            Assert::IsTrue(processor.GetStats()["detection_names"].empty());
+            auto resetStats = processor.GetStats();
+            Assert::AreEqual(0, resetStats.value("num_detection", -1));
+            Assert::AreEqual(0, resetStats.value("num_action", -1));
+            Assert::AreEqual(0, resetStats.value("num_action_error", -1));
+            Assert::AreEqual(0, resetStats.value("num_engine_detections", -1));
+            Assert::IsTrue(resetStats["detection_names"].empty());
+        }
+
+        // BUG-REDEDR-ANTIMALWARE-FILTER-01 / TC-REDEDR-ANTIMALWARE-FILTER-01
+        TEST_METHOD(BugRededrAntimalwareFilterKeepsTargets) {
+            const std::vector<std::string> targets = { "agent.exe" };
+            auto isObserved = [](DWORD pid) { return pid == 4242; };
+
+            nlohmann::json hasPid = nlohmann::json::parse(
+                R"({"etw_event_id":26,"pid":"unsupported","filename":"C:\\Temp\\agent.exe"})");
+            Assert::IsTrue(ShouldEmitAntimalwareEvent(hasPid, targets, isObserved),
+                L"non-numeric pid field must not abort matching by filename");
+
+            nlohmann::json actorPid = nlohmann::json::parse(
+                R"({"etw_event_id":5,"pid":3964,"targetprocessid":4242,"filename":"C:\\Temp\\other.exe"})");
+            Assert::IsTrue(ShouldEmitAntimalwareEvent(actorPid, targets, isObserved),
+                L"targetprocessid must still be checked when actor pid is not observed");
+
+            nlohmann::json processIdOnly = nlohmann::json::parse(
+                R"({"etw_event_id":74,"processid":4242,"threatname":"Trojan:Win32/Test","realpath":"C:\\Temp\\sample.bin"})");
+            Assert::IsTrue(ShouldEmitAntimalwareEvent(processIdOnly, targets, isObserved),
+                L"Sense threat report (event 74) must match its processid field");
+
+            nlohmann::json detectionNoPid = nlohmann::json::parse(
+                R"({"etw_event_id":113,"detectionname":"Behavior:Win32/Test","filename":"C:\\Temp\\agent.exe"})");
+            Assert::IsTrue(ShouldEmitAntimalwareEvent(detectionNoPid, targets, isObserved),
+                L"detection event must match target filename without treating threat name as filename");
+
+            nlohmann::json unrelated = nlohmann::json::parse(
+                R"({"etw_event_id":26,"pid":3964,"filename":"C:\\Temp\\other.exe"})");
+            Assert::IsFalse(ShouldEmitAntimalwareEvent(unrelated, targets, isObserved),
+                L"unrelated process events must remain filtered out");
+
+            Assert::IsTrue(IsAntimalwareDetectionEventId(74));
+            Assert::IsTrue(IsAntimalwareDetectionEventId(113));
+            Assert::IsTrue(IsAntimalwareDetectionEventId(114));
+            Assert::IsFalse(IsAntimalwareDetectionEventId(26));
+            Assert::AreEqual(std::string("Trojan:Win32/Test"),
+                AntimalwareEventThreatName(processIdOnly).get<std::string>());
+        }
+
+        // BUG-REDEDR-TRACE-API-400-01 / TC-REDEDR-TRACE-API-400-01
+        TEST_METHOD(BugRededrTraceTargetsParser) {
+            std::vector<std::string> out;
+            std::string err;
+
+            Assert::IsTrue(ParseTraceTargetsJson(nlohmann::json::parse(R"({"trace":["a.exe","b.exe"]})"), out, err));
+            Assert::AreEqual(static_cast<size_t>(2), out.size());
+            Assert::AreEqual(std::string("a.exe"), out[0]);
+
+            Assert::IsTrue(ParseTraceTargetsJson(nlohmann::json::parse(R"({"trace":"agent.exe"})"), out, err));
+            Assert::AreEqual(static_cast<size_t>(1), out.size());
+            Assert::AreEqual(std::string("agent.exe"), out[0]);
+
+            Assert::IsTrue(ParseTraceTargetsJson(nlohmann::json::parse(R"({"trace":" a.exe , b.exe "})"), out, err));
+            Assert::AreEqual(static_cast<size_t>(2), out.size());
+            Assert::AreEqual(std::string("b.exe"), out[1]);
+
+            Assert::IsFalse(ParseTraceTargetsJson(nlohmann::json::parse(R"({"trace":123})"), out, err));
+            Assert::IsTrue(out.empty());
+            Assert::IsFalse(err.empty());
+            Assert::IsFalse(ParseTraceTargetsJson(nlohmann::json::parse(R"({"trace":[1]})"), out, err));
+            Assert::IsTrue(out.empty());
+            Assert::IsFalse(ParseTraceTargetsJson(nlohmann::json::parse(R"({"trace":[]})"), out, err));
+            Assert::IsTrue(out.empty());
+            Assert::IsFalse(ParseTraceTargetsJson(nlohmann::json::parse(R"({"trace":[" "]})"), out, err));
+            Assert::IsTrue(out.empty());
+            Assert::IsFalse(ParseTraceTargetsJson(nlohmann::json::parse(R"({})"), out, err));
+            Assert::IsFalse(ParseTraceTargetsJson(nlohmann::json(), out, err));
         }
 
         TEST_METHOD(BugRededrJournalRetainsLargeHistory) {

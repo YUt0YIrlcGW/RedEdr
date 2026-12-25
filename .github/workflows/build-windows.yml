@@ -75,6 +75,12 @@ jobs:
           & $env:VSTEST x64\Debug\UnitTests.dll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Run dashboard JavaScript unit tests
+        shell: pwsh
+        run: |
+          node UnitTests/shared_dashboard_test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Repeat hook and target regressions in a seeded random order
         shell: pwsh
         run: |
@@ -93,7 +99,9 @@ jobs:
             'ReusedPidRefreshesCachedIdentity',
             'SnapshotCaptureDoesNotUseProcessHeap',
             'SnapshotCaptureFailureProducesValidJson',
-            'BugRededrStatsCountsDefenderDetections'
+            'BugRededrStatsCountsDefenderDetections',
+            'BugRededrAntimalwareFilterKeepsTargets',
+            'BugRededrTraceTargetsParser'
           )
           $random = [Random]::new(20261220)
           $order = 0..29 | Sort-Object { $random.Next() }

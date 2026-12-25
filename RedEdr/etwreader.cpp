@@ -12,6 +12,7 @@
 #include "process_resolver.h"
 #include "config.h"
 #include "utils.h"
+#include "antimalware_match.h"
 
 
 krabs::user_trace trace_user(L"RedEdrUser");
@@ -81,45 +82,11 @@ void event_callback_antimalware(const EVENT_RECORD& record, const krabs::trace_c
         }
         j["etw_process"] = process->name;
 
-        // Check if destination is one of our target processes
-        if (j.contains("pid") && !j["pid"].is_null()) {
-            DWORD targetPid = j["pid"].get<DWORD>();
-
-			// check if we observe the target process
-            Process* targetProcess = g_ProcessResolver.getObject(targetPid);
-            if (targetProcess == NULL) {
-                LOG_A(LOG_WARNING, "ETW: No target process object for pid %lu", targetPid);
-                return;
-            }
-            if (targetProcess->observe) {
-                // Emit event
-                g_EventAggregator.NewEvent(j.dump());
-			}
-        }
-		// Check if filename matches any of our target processes
-        // Cache MOACLookup 36
-        else if (j.contains("filename") && !j["filename"].is_null()) {
-            std::string filename = j["filename"].get<std::string>();
-            for (const auto& targetProcessName : g_Config.targetProcessNames) {
-                if (ends_with_case_insensitive(filename, targetProcessName)) {
-                    // Emit event
-                    g_EventAggregator.NewEvent(j.dump());
-                    break;
-                }
-            }
-        }
-		// Check if name matches any of our target processes
-        // ExpensiveOperationTaskExpensiveOperationBegin 43
-        // ExpensiveOperationTaskExpensiveOperationEnd 67
-        else if (j.contains("name") && !j["name"].is_null()) {
-            std::string filename = j["name"].get<std::string>();
-            for (const auto& targetProcessName : g_Config.targetProcessNames) {
-                if (ends_with_case_insensitive(filename, targetProcessName)) {
-                    // Emit event
-                    g_EventAggregator.NewEvent(j.dump());
-                    break;
-                }
-            }
+        if (ShouldEmitAntimalwareEvent(j, g_Config.targetProcessNames, [](DWORD pid) {
+            Process* targetProcess = g_ProcessResolver.getObject(pid);
+            return targetProcess != NULL && targetProcess->observe;
+        })) {
+            g_EventAggregator.NewEvent(j.dump());
         }
     }
     catch (const std::exception& e) {
