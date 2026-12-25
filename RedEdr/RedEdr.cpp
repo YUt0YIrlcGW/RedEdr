@@ -67,6 +67,7 @@ int main(int argc, char* argv[]) {
         // Input options
         ("with-defendertrace", "Input option Defender: Add MsMpEng.exe as target process", cxxopts::value<bool>()->default_value("false"))
         ("with-antimalwareengine", "Input option Defender: Grab ETW events of Microsoft-Antimalware-Engine (related to target process)", cxxopts::value<bool>()->default_value("false"))
+        ("with-defender-events", "Input option Defender: Consume local Microsoft-Windows-Windows Defender/Operational 1116-1119 events", cxxopts::value<bool>()->default_value("true"))
 
         // Output
         ("web", "Output: Web server", cxxopts::value<bool>()->default_value("true"))
@@ -131,6 +132,7 @@ int main(int argc, char* argv[]) {
     g_Config.web_output = result["web"].as<bool>();
 	g_Config.do_defendertrace = result["with-defendertrace"].as<bool>();
 	g_Config.do_antimalwareengine = result["with-antimalwareengine"].as<bool>();
+	g_Config.do_defenderop = result["with-defender-events"].as<bool>();
 
     if (g_Config.do_antimalwareengine && !g_Config.do_etw) {
         LOG_A(LOG_WARNING, "Config: --with-antimalwareengine has no effect without --etw");

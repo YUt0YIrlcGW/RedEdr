@@ -173,6 +173,8 @@
     <ClCompile Include="RedEdr.cpp" />
     <ClCompile Include="serviceutils.cpp" />
     <ClCompile Include="webserver.cpp" />
+    <ClCompile Include="defenderop.cpp" />
+    <ClCompile Include="defenderopreader.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="loguru.hpp" />
@@ -197,6 +199,10 @@
     <ClInclude Include="privileges.h" />
     <ClInclude Include="serviceutils.h" />
     <ClInclude Include="webserver.h" />
+    <ClInclude Include="antimalware_match.h" />
+    <ClInclude Include="trace_targets.h" />
+    <ClInclude Include="defenderop.h" />
+    <ClInclude Include="defenderopreader.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="index.html">

@@ -41,6 +41,9 @@ private:
 	void AppendToJournal(const nlohmann::json& j);
 
 	int num_detection = 0;
+	int num_action = 0;
+	int num_action_error = 0;
+	int num_engine_detections = 0;
 	std::set<std::string> detection_names;
 	std::mutex output_mutex;
 	std::ofstream journal;

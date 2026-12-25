@@ -167,6 +167,7 @@
     <ClCompile Include="..\RedEdr\event_aggregator.cpp" />
     <ClCompile Include="..\RedEdr\event_augmenter.cpp" />
     <ClCompile Include="..\RedEdr\event_processor.cpp" />
+    <ClCompile Include="..\RedEdr\defenderop.cpp" />
     <ClCompile Include="..\RedEdrDll\dllhelper.cpp" />
     <ClCompile Include="..\RedEdrDll\stack_capture.cpp" />
     <ClCompile Include="..\RedEdrShared\piping.cpp" />

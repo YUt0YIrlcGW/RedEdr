@@ -62,7 +62,8 @@ void event_callback_process(const EVENT_RECORD& record, const krabs::trace_conte
 
 
 // Handle ETW events for antimalware monitoring
-// - Where "pid" or "filename" or "name" matches our target processes
+// - Emit events referencing an observed target pid or matching a target image path;
+//   tag known detection report templates so EventProcessor can count them explicitly.
 void event_callback_antimalware(const EVENT_RECORD& record, const krabs::trace_context& trace_context) {
     //if (!is_trace_in_progress) {
 	//	return;
@@ -86,6 +87,17 @@ void event_callback_antimalware(const EVENT_RECORD& record, const krabs::trace_c
             Process* targetProcess = g_ProcessResolver.getObject(pid);
             return targetProcess != NULL && targetProcess->observe;
         })) {
+            int eventId = (j.contains("etw_event_id") && j["etw_event_id"].is_number_integer())
+                ? j["etw_event_id"].get<int>() : -1;
+            if (IsAntimalwareDetectionEventId(eventId)) {
+                j["am_detection_event"] = true;
+                if (!j.contains("threat_name")) {
+                    nlohmann::json tn = AntimalwareEventThreatName(j);
+                    if (tn.is_string()) {
+                        j["threat_name"] = tn;
+                    }
+                }
+            }
             g_EventAggregator.NewEvent(j.dump());
         }
     }

@@ -19,6 +19,8 @@
 #include "manager.h"
 #include "event_processor.h"
 #include "etwreader.h"
+#include "defenderopreader.h"
+#include "trace_targets.h"
 
 #pragma comment(lib, "wtsapi32.lib")
 #pragma comment(lib, "userenv.lib")
@@ -160,6 +162,7 @@ DWORD WINAPI WebserverThread(LPVOID param) {
     svr.Get("/api/stats", [](const httplib::Request&, httplib::Response& res) {
         nlohmann::json stats = g_EventProcessor.GetStats();
         stats["num_process_cache"] = g_ProcessResolver.GetCacheCount();
+        stats["defender_operational"] = GetDefenderOpStatus();
         res.set_content(stats.dump(), "application/json; charset=UTF-8");
     });
     svr.Get("/api/version", [](const httplib::Request&, httplib::Response& res) {
@@ -267,43 +270,37 @@ DWORD WINAPI WebserverThread(LPVOID param) {
         res.set_content(response.dump(), "application/json");
     });
     svr.Post("/api/trace/start", [](const httplib::Request& req, httplib::Response& res) {
-        try {
-            auto data = json::parse(req.body);
-            if (data.contains("trace")) {
-                if (! data["trace"].is_array()) {
-                    LOG_A(LOG_ERROR, "Trace start: Targets should be an array, but is %s", data["trace"]);
-                    json error_response = { {"error", "trace should be an array"} };
-                    res.status = 400;
-                    res.set_content(error_response.dump(), "application/json");
-                }
-                std::vector<std::string> traceNames = data["trace"].get<std::vector<std::string>>();
-                if (!ManagerApplyNewTargets(traceNames)) {
-                    LOG_A(LOG_ERROR, "Trace start: Failed to apply new targets");
-                    json error_response = { {"error", "Failed to apply new targets"} };
-                    res.status = 500;
-                    res.set_content(error_response.dump(), "application/json");
-					return;
-                }
-                trace_in_progress(true);
-                json response = { {"result", "ok"} };
-                res.set_content(response.dump(), "application/json");
-            }
-            else {
-                json error_response = { {"error", "No 'trace' key provided"} };
-                res.status = 400;
-                res.set_content(error_response.dump(), "application/json");
-            }
-        }
-        catch (const json::parse_error& e) {
-            json error_response = { {"error", "Invalid JSON data: " + std::string(e.what())} };
+        auto data = json::parse(req.body, nullptr, false);
+        std::vector<std::string> traceNames;
+        std::string parseErr;
+        if (data.is_discarded() || !ParseTraceTargetsJson(data, traceNames, parseErr)) {
+            const std::string message = data.is_discarded() ? "Invalid JSON data" : parseErr;
+            LOG_A(LOG_ERROR, "Trace start: Invalid target payload: %s", message.c_str());
             res.status = 400;
-            res.set_content(error_response.dump(), "application/json");
+            res.set_content(json({{"error", message}}).dump(), "application/json; charset=UTF-8");
+            return;
+        }
+
+        try {
+            if (!ManagerApplyNewTargets(traceNames)) {
+                LOG_A(LOG_ERROR, "Trace start: Failed to apply new targets");
+                res.status = 500;
+                res.set_content(json({{"error", "Failed to apply new targets"}}).dump(), "application/json; charset=UTF-8");
+                return;
+            }
+            trace_in_progress(true);
+            res.set_content(json({{"result", "ok"}, {"trace", traceNames}}).dump(), "application/json; charset=UTF-8");
+        } catch (const std::exception& e) {
+            LOG_A(LOG_ERROR, "Trace start: exception applying targets: %s", e.what());
+            res.status = 500;
+            res.set_content(json({{"error", "Failed to apply new targets"}}).dump(), "application/json; charset=UTF-8");
         }
     });
     svr.Post("/api/trace/reset", [](const httplib::Request&, httplib::Response& res) {
         trace_in_progress(false);
         g_EventAggregator.ResetData();
         g_EventProcessor.ResetData();
+        res.set_content(json({{"result", "ok"}}).dump(), "application/json; charset=UTF-8");
     });
     svr.Post("/api/trace/stop", [](const httplib::Request&, httplib::Response& res) {
         trace_in_progress(false);

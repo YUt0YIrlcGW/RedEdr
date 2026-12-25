@@ -101,7 +101,8 @@ jobs:
             'SnapshotCaptureFailureProducesValidJson',
             'BugRededrStatsCountsDefenderDetections',
             'BugRededrAntimalwareFilterKeepsTargets',
-            'BugRededrTraceTargetsParser'
+            'BugRededrTraceTargetsParser',
+            'BugRededrDefenderVariantMapping'
           )
           $random = [Random]::new(20261220)
           $order = 0..29 | Sort-Object { $random.Next() }

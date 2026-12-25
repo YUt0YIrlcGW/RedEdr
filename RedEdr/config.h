@@ -31,6 +31,7 @@ public:
 	// More input
 	bool do_defendertrace = false;
 	bool do_antimalwareengine = false;
+	bool do_defenderop = true;
 	bool do_dllinjection_ucallstack = true;
 
 	// ETW input selection

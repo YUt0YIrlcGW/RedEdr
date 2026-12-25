@@ -40,6 +40,9 @@ void EventProcessor::init() {
 	num_etwti = 0;
 	num_dll = 0;
     num_detection = 0;
+    num_action = 0;
+    num_action_error = 0;
+    num_engine_detections = 0;
     detection_names.clear();
     event_count = 0;
     GenerateNewTraceId();
@@ -68,6 +71,7 @@ void EventProcessor::init() {
 	j["do_hook_callstack"] = g_Config.do_dllinjection_ucallstack;
 	j["do_defendertrace"] = g_Config.do_defendertrace;
 	j["do_antimalwareengine"] = g_Config.do_antimalwareengine;
+	j["do_defenderop"] = g_Config.do_defenderop;
 	    
 	j["targets"] = g_Config.targetProcessNames;
     AppendToJournal(j);
@@ -306,27 +310,48 @@ void EventProcessor::PrintEvent(nlohmann::json j) {
 
 
 void EventProcessor::EventStats(nlohmann::json& j) {
-    if (j["type"].is_number_integer() && j["type"].get<int>() == 1 &&
-        j.value("event", "") == "Behavior Monitoring BmDetection") {
-        num_detection += 1;
-        const std::string name = j.value("name", "");
-        if (!name.empty()) {
-            detection_names.insert(name);
+    if (!j.contains("type") || !j["type"].is_string()) {
+        return;
+    }
+    const std::string type = j["type"].get<std::string>();
+    if (type == "edr_event") {
+        if (!j.contains("source") || !j["source"].is_string() || j["source"] != "defender_operational") {
+            return;
+        }
+        int eventId = (j.contains("event_id") && j["event_id"].is_number_integer())
+            ? j["event_id"].get<int>() : -1;
+        if (eventId == 1116) {
+            num_detection += 1;
+            if (j.contains("threat_name") && j["threat_name"].is_string()) {
+                std::string name = j["threat_name"].get<std::string>();
+                if (!name.empty()) {
+                    detection_names.insert(name);
+                }
+            }
+        } else if (eventId == 1117) {
+            num_action += 1;
+        } else if (eventId == 1118 || eventId == 1119) {
+            num_action_error += 1;
         }
         return;
     }
-    if (j["type"] == "kernel") {
+    if (type == "kernel") {
         num_kernel += 1;
     }
-    else if (j["type"] == "dll") {
+    else if (type == "dll") {
         num_dll += 1;
     }
-    else if (j["type"] == "etw") {
-        if (j.contains("etw_provider_name") && j["etw_provider_name"] == "Microsoft-Windows-Threat-Intelligence") {
+    else if (type == "etw") {
+        if (j.contains("etw_provider_name") && j["etw_provider_name"].is_string() &&
+            j["etw_provider_name"] == "Microsoft-Windows-Threat-Intelligence") {
             num_etwti += 1;
         }
         else {
             num_etw += 1;
+        }
+        if (j.contains("am_detection_event") && j["am_detection_event"].is_boolean() &&
+            j["am_detection_event"].get<bool>()) {
+            num_engine_detections += 1;
         }
     }
 }
@@ -473,7 +498,11 @@ nlohmann::json EventProcessor::GetStats() {
         {"num_etwti", num_etwti},
         {"num_dll", num_dll},
         {"num_detection", num_detection},
-        {"detection_names", names}
+        {"detection_names", names},
+        {"num_action", num_action},
+        {"num_action_error", num_action_error},
+        {"num_engine_detections", num_engine_detections},
+        {"trace_id", trace_id}
     };
 }
 

@@ -27,6 +27,7 @@ static krabs::user_trace g_pplLogTrace(L"RedEdrPplLog");
 static HANDLE g_hStopEvent = NULL;       // signaled to request thread stop
 static HANDLE g_hReadyEvent = NULL;      // signaled when trace is ready
 static HANDLE g_hThread = NULL;          // stored thread handle for join
+static std::atomic<bool> g_pplLogTraceOpenOk{false};
 
 
 //
@@ -108,11 +109,15 @@ DWORD WINAPI PplLogReaderThread(LPVOID param)
 
         LOG_A(LOG_INFO, "PplLogReader: provider enabled (RedEdr-PplService-Log)");
 
-        // Signal readiness before entering the blocking start().
+        // BUG-REDEDR-PPLLOG-RACE-01: open() performs StartTrace + EnableTraceEx2 + OpenTrace
+        // synchronously. Only signal readiness once the session and trace handle exist so
+        // PPL service startup logs are not emitted while no consumer session exists.
+        g_pplLogTrace.open();
+        g_pplLogTraceOpenOk.store(true);
         SetEvent(g_hReadyEvent);
 
-        // Blocking; stopped via g_pplLogTrace.stop() from PplLogReaderShutdown.
-        g_pplLogTrace.start();
+        // Blocking ProcessTrace on the already-open session; stopped via g_pplLogTrace.stop().
+        g_pplLogTrace.process();
     }
     catch (const std::exception& e) {
         LOG_A(LOG_ERROR, "PplLogReader: thread exception: %s", e.what());
@@ -166,14 +171,20 @@ BOOL PplLogReaderInit(std::vector<HANDLE>& threads)
 
     LOG_A(LOG_DEBUG, "PplLogReader: thread started");
     threads.push_back(thread);
+    if (!g_pplLogTraceOpenOk.load()) {
+        LOG_A(LOG_ERROR, "PplLogReader: PPL log trace session failed to open");
+        return FALSE;
+    }
     return TRUE;
 }
 
 
 void PplLogReaderShutdown()
 {
-    // Stop the blocking trace.start() in the reader thread.
-    g_pplLogTrace.stop();
+    // Stop the blocking trace.process() in the reader thread only if open() succeeded.
+    if (g_pplLogTraceOpenOk.load()) {
+        g_pplLogTrace.stop();
+    }
 
     if (g_hStopEvent != NULL) {
         SetEvent(g_hStopEvent);

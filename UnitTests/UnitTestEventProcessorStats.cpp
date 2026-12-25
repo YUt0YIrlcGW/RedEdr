@@ -6,6 +6,7 @@
 #include "config.h"
 #include "antimalware_match.h"
 #include "trace_targets.h"
+#include "defenderop.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -172,6 +173,57 @@ namespace UnitTests
             Assert::IsFalse(ParseTraceTargetsJson(nlohmann::json(), out, err));
         }
 
+        // Feature: deterministic WinEvt EVT_VARIANT mapping for Defender Operational 1116-1119
+        TEST_METHOD(BugRededrDefenderVariantMapping) {
+            std::vector<EVT_VARIANT> values(static_cast<size_t>(kDefFieldCount));
+            auto setStr = [&values](int idx, LPCWSTR text) {
+                values[idx].Type = EvtVarTypeString;
+                values[idx].StringVal = const_cast<LPWSTR>(text);
+            };
+            auto setU32 = [&values](int idx, ULONG num) {
+                values[idx].Type = EvtVarTypeUInt32;
+                values[idx].UInt32Val = num;
+            };
+
+            setU32(kDefEventId, 1116);
+            values[kDefRecordId].Type = EvtVarTypeUInt64;
+            values[kDefRecordId].UInt64Val = 999;
+            values[kDefEventTime].Type = EvtVarTypeFileTime;
+            values[kDefEventTime].FileTimeVal.QuadPart = 134426269283991611ULL;
+            setStr(kDefThreatName, L"Virus:DOS/EICAR_Test_File");
+            setStr(kDefDetectionId, L"{D3B3291E-24C1-4392-879F-B9477B0C498A}");
+            setStr(kDefProcessName, L"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+            setStr(kDefPath, L"file:_C:\\LabSubj\\eicar_ctrl.com");
+            setStr(kDefSeverityName, L"\u4e25\u91cd");
+            setStr(kDefActionName, L"\u9694\u79bb");
+            setU32(kDefSeverityId, 5);
+            setU32(kDefCategoryId, 42);
+            setU32(kDefActionId, 2);
+
+            nlohmann::json fields = MapDefenderVariantsToFields(values);
+            nlohmann::json rec = BuildDefenderOperationalRecord(fields);
+            Assert::AreEqual(std::string("edr_event"), rec["type"].get<std::string>());
+            Assert::AreEqual(std::string("defender_operational"), rec["source"].get<std::string>());
+            Assert::AreEqual(1116, rec["event_id"].get<int>());
+            Assert::AreEqual(static_cast<uint64_t>(999), rec["record_id"].get<uint64_t>());
+            Assert::AreEqual(static_cast<uint64_t>(134426269283991611ULL), rec["event_time"].get<uint64_t>());
+            Assert::IsFalse(rec.contains("etw_pid"));
+            Assert::AreEqual(2u, rec["action_id"].get<uint32_t>());
+            std::string expectedActionUtf8 = "\xE9\x9A\x94\xE7\xA6\xBB";
+            Assert::AreEqual(expectedActionUtf8, rec["action_name"].get<std::string>());
+
+            EventProcessor processor;
+            processor.init();
+            processor.AnalyzeEventJson(rec);
+            auto stats = processor.GetStats();
+            Assert::AreEqual(1, stats.value("num_detection", -1));
+            Assert::AreEqual(0, stats.value("num_action", -1));
+            Assert::AreEqual(static_cast<size_t>(1), stats["detection_names"].size());
+
+            EVT_VARIANT nullVal = {};
+            nullVal.Type = EvtVarTypeNull;
+            Assert::IsTrue(VariantToJsonScalar(nullVal).is_null());
+        }
         TEST_METHOD(BugRededrJournalRetainsLargeHistory) {
             bool old_hide_full_output = g_Config.hide_full_output;
             g_Config.hide_full_output = true;

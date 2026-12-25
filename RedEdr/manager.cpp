@@ -16,6 +16,7 @@
 #include "process_resolver.h"
 #include "krnlogreader.h"
 #include "ppllogreader.h"
+#include "defenderopreader.h"
 
 
 /* manager.cpp: Knows and manages all subsystems (Input's)
@@ -161,6 +162,14 @@ BOOL ManagerStart(std::vector<HANDLE>& threads) {
             }
         }
 
+        // Local Windows Defender Operational detection/action log (1116-1119). Optional on hosts without Defender.
+        if (g_Config.do_defenderop) {
+            LOG_A(LOG_INFO, "Manager: Defender Operational event reader init");
+            if (!DefenderOpReaderInit(threads)) {
+                LOG_A(LOG_WARNING, "Manager: Defender Operational event reader unavailable (detection log 1116-1119 not captured)");
+            }
+        }
+
         // Kernel: Configuration (target process name etc.)
         if (g_Config.do_kernel) {
             LOG_A(LOG_INFO, "Manager: Kernel module configuration");
@@ -202,6 +211,11 @@ BOOL ManagerStart(std::vector<HANDLE>& threads) {
 
 
 void ManagerShutdown() {
+    if (g_Config.do_defenderop) {
+        LOG_A(LOG_INFO, "Manager: Stop Defender Operational event reader");
+        DefenderOpReaderShutdown();
+    }
+
     // ETW-TI
     if (g_Config.do_etwti) {
         PplReaderShutdown(); // needs to be first
